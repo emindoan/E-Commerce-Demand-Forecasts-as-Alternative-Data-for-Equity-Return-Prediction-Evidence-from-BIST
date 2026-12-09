@@ -1,0 +1,567 @@
+-- BigQuery script: weekly SKU features for two independent origin periods.
+-- Supply fully qualified table paths as STRING query parameters at execution:
+-- @orders_source, @stock_source, @listing_salable_source,
+-- @listing_status_source, @campaign_observed_source,
+-- @campaign_plan_source, @calendar_source, @catalog_source,
+-- @variant_source, @output_recent, @output_historical.
+-- Supply @recent_complete_through and @historical_complete_through as DATE.
+-- No physical table identifier or credential is stored in this file.
+--
+-- Source contracts:
+--   campaign_plan_source: product_sku_id, campaign_date, published_at,
+--                         campaign_name. Only plans published by the origin
+--                         cutoff may describe the following week.
+--   calendar_source: one row per report_date with is_ramazan and is_kurban.
+--   catalog_source and variant_source: stable classifications known by the
+--   first observed SKU order; do not point these at later revised snapshots.
+--   orderDateTime and published_at are TIMESTAMP values. Business dates use
+--   Europe/Istanbul. Adapt the timestamp casts if an input view uses DATETIME.
+--   complete_through means every order and calendar day through that date
+--   is available, including zero-order days.
+
+DECLARE origin_start DATE;
+DECLARE origin_end DATE;
+DECLARE history_start DATE;
+DECLARE complete_through DATE;
+DECLARE missing_calendar_days INT64;
+DECLARE query_template STRING DEFAULT """
+CREATE OR REPLACE TABLE `%s` AS
+WITH
+brand_map AS (
+  SELECT brand, company_name FROM UNNEST([
+    STRUCT('Paşabahçe' AS brand, 'Sisecam' AS company_name),
+    STRUCT('Paşabahçe Mağazaları', 'Sisecam'),
+    STRUCT('Şişecam', 'Sisecam'),
+    STRUCT('Şişecam Cam Elyaf', 'Sisecam'),
+    STRUCT('Mavi', 'Mavi'),
+    STRUCT('Ülker', 'Ulker'),
+    STRUCT('Gübretaş', 'Gubre Fabrikalari'),
+    STRUCT('Gübretaş Bahçem', 'Gubre Fabrikalari'),
+    STRUCT('Arçelik', 'Arcelik')
+  ])
+),
+raw_orders AS (
+  SELECT
+    s.sku, s.merchant_id, m.company_name, s.brand,
+    DATE(s.orderDateTime, 'Europe/Istanbul') AS report_date,
+    DATE_TRUNC(DATE(s.orderDateTime, 'Europe/Istanbul'), ISOWEEK) AS week_start_date,
+    CAST(s.quantity AS FLOAT64) AS quantity,
+    CAST(s.price_value AS FLOAT64) AS revenue
+  FROM `%s` AS s
+  JOIN brand_map AS m ON s.brand = m.brand
+  WHERE DATE(s.orderDateTime, 'Europe/Istanbul')
+        BETWEEN @history_start AND @complete_through
+    AND s.quantity > 0 AND s.price_value > 0
+    AND STRPOS(LOWER(CAST(s.status AS STRING)), 'cancel') = 0
+    AND STRPOS(LOWER(CAST(s.status AS STRING)), 'iptal') = 0
+),
+sku_dimension AS (
+  SELECT sku, company_name,
+         ARRAY_AGG(brand ORDER BY report_date, brand LIMIT 1)[OFFSET(0)] AS brand,
+         MIN(week_start_date) AS first_week
+  FROM raw_orders
+  GROUP BY sku, company_name
+),
+calendar_weeks AS (
+  SELECT week_start_date
+  FROM UNNEST(GENERATE_DATE_ARRAY(
+    DATE_TRUNC(@history_start, ISOWEEK),
+    DATE_TRUNC(@complete_through, ISOWEEK),
+    INTERVAL 7 DAY
+  )) AS week_start_date
+  WHERE DATE_ADD(week_start_date, INTERVAL 6 DAY) <= @complete_through
+),
+sku_weeks AS (
+  SELECT s.sku, s.company_name, s.brand, c.week_start_date
+  FROM sku_dimension AS s
+  JOIN calendar_weeks AS c ON c.week_start_date >= s.first_week
+),
+order_weeks AS (
+  SELECT company_name, sku, week_start_date,
+         SUM(quantity) AS total_quantity,
+         SUM(revenue) AS total_revenue
+  FROM raw_orders
+  GROUP BY 1, 2, 3
+),
+sku_merchants AS (
+  SELECT sku, merchant_id, MIN(report_date) AS first_order_date
+  FROM raw_orders
+  GROUP BY 1, 2
+),
+stock_days AS (
+  SELECT product_sku_id AS sku, report_date,
+         MAX(GREATEST(
+           COALESCE(available_stock_piece_count, 0)
+             + COALESCE(available_consignment_stock_piece_count, 0)
+             + COALESCE(customer_order_stock_piece_count, 0),
+           COALESCE(total_stock_piece_count, 0)
+         )) AS stock_quantity
+  FROM `%s`
+  WHERE report_date BETWEEN @history_start AND @complete_through
+  GROUP BY 1, 2
+),
+stock_weeks AS (
+  SELECT sku, DATE_TRUNC(report_date, ISOWEEK) AS week_start_date,
+         MAX(stock_quantity) AS max_stock_quantity,
+         AVG(stock_quantity) AS avg_stock_quantity,
+         MIN(stock_quantity) AS min_stock_quantity,
+         COUNT(*) AS stock_observed_days,
+         COUNTIF(stock_quantity > 0) AS stock_days_available
+  FROM stock_days
+  GROUP BY 1, 2
+),
+listing_intervals AS (
+  SELECT product_sku_id AS sku, merchant_id,
+         DATE(start_date_time) AS start_date,
+         COALESCE(DATE(end_date_time), @complete_through) AS end_date
+  FROM `%s`
+  WHERE DATE(start_date_time) <= @complete_through
+  UNION ALL
+  SELECT sku_id AS sku, merchant_id,
+         DATE(start_date) AS start_date,
+         COALESCE(DATE(end_date), @complete_through) AS end_date
+  FROM `%s`
+  WHERE DATE(start_date) <= @complete_through
+),
+listing_weeks AS (
+  SELECT DISTINCT i.sku, week_start_date
+  FROM listing_intervals AS i
+  JOIN sku_merchants AS m USING (sku, merchant_id)
+  CROSS JOIN UNNEST(GENERATE_DATE_ARRAY(
+    DATE_TRUNC(GREATEST(i.start_date, @history_start), ISOWEEK),
+    DATE_TRUNC(LEAST(i.end_date, @complete_through), ISOWEEK),
+    INTERVAL 7 DAY
+  )) AS week_start_date
+  WHERE i.end_date >= @history_start AND i.end_date >= i.start_date
+    AND week_start_date >= DATE_TRUNC(m.first_order_date, ISOWEEK)
+),
+observed_campaign_weeks AS (
+  SELECT product_sku_id AS sku,
+         DATE_TRUNC(report_date, ISOWEEK) AS week_start_date,
+         SUM(campaign_gross_wt_tax_discount_amount) AS total_weekly_discount,
+         MAX(discount_rate) AS max_discount_rate,
+         AVG(discount_rate) AS avg_discount_rate,
+         MAX(IF(REGEXP_CONTAINS(LOWER(campaign_name), r'kasım|kasim'), 1, 0)) AS has_kasim_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(campaign_name), r'11[. ]?11'), 1, 0)) AS has_11_11_camp,
+         MAX(IF(STRPOS(LOWER(campaign_name), 'sepet') > 0, 1, 0)) AS has_sepet_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(campaign_name), r'flash|flaş'), 1, 0)) AS has_flash_sale_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(campaign_name), r'kupon|coupon'), 1, 0)) AS has_coupon_camp,
+         MAX(IF(STRPOS(LOWER(campaign_name), 'efsane') > 0, 1, 0)) AS has_efsane_camp,
+         MAX(IF(STRPOS(LOWER(campaign_name), 'mega') > 0, 1, 0)) AS has_mega_camp,
+         MAX(IF(STRPOS(LOWER(campaign_name), 'premium') > 0, 1, 0)) AS has_premium_camp,
+         MAX(IF(STRPOS(LOWER(campaign_name), 'avantaj') > 0, 1, 0)) AS has_avantaj_camp,
+         COUNT(DISTINCT IF(STRPOS(LOWER(campaign_name), 'premium') > 0,
+                           report_date, NULL)) AS days_premium_camp,
+         COUNT(DISTINCT IF(STRPOS(LOWER(campaign_name), 'sepet') > 0,
+                           report_date, NULL)) AS days_sepet_camp,
+         COUNT(DISTINCT IF(STRPOS(LOWER(campaign_name), 'efsane') > 0,
+                           report_date, NULL)) AS days_efsane_camp
+  FROM `%s`
+  WHERE report_date BETWEEN @history_start AND @complete_through
+  GROUP BY 1, 2
+),
+calendar_days AS (
+  SELECT day AS report_date,
+         DATE_TRUNC(day, ISOWEEK) AS week_start_date
+  FROM UNNEST(GENERATE_DATE_ARRAY(@history_start, @complete_through)) AS day
+),
+calendar_features AS (
+  SELECT d.week_start_date,
+         MIN(LEAST(
+           ABS(EXTRACT(DAY FROM d.report_date) - 1),
+           ABS(EXTRACT(DAY FROM d.report_date) - 5),
+           ABS(EXTRACT(DAY FROM d.report_date) - 15),
+           ABS(EXTRACT(DAY FROM d.report_date) - 25),
+           DATE_DIFF(LAST_DAY(d.report_date), d.report_date, DAY) + 1
+         )) AS min_distance_to_payday,
+         MAX(IF(h.is_ramazan = 1, 1, 0)) AS has_ramazan,
+         MAX(IF(h.is_kurban = 1, 1, 0)) AS has_kurban,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 1
+                AND EXTRACT(DAY FROM d.report_date) = 1, 1, 0)) AS has_new_year,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 4
+                AND EXTRACT(DAY FROM d.report_date) = 23, 1, 0)) AS has_23_nisan,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 5
+                AND EXTRACT(DAY FROM d.report_date) IN (1, 19), 1, 0)) AS has_may_holidays,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 8
+                AND EXTRACT(DAY FROM d.report_date) = 30, 1, 0)) AS has_30_agustos,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 10
+                AND EXTRACT(DAY FROM d.report_date) = 29, 1, 0)) AS has_29_ekim,
+         MAX(IF(EXTRACT(MONTH FROM d.report_date) = 9
+                AND EXTRACT(DAY FROM d.report_date) BETWEEN 1 AND 15, 1, 0)) AS has_school_back,
+         MAX(IF(EXTRACT(DAYOFWEEK FROM d.report_date) = 1
+                AND EXTRACT(MONTH FROM d.report_date) = 5
+                AND EXTRACT(DAY FROM d.report_date) BETWEEN 8 AND 14, 1, 0)) AS has_anneler_gunu,
+         MAX(IF(EXTRACT(DAY FROM d.report_date) = 1, 1, 0)) AS is_month_start,
+         MAX(IF(d.report_date = LAST_DAY(d.report_date), 1, 0)) AS is_month_end
+  FROM calendar_days AS d
+  JOIN `%s` AS h USING (report_date)
+  GROUP BY 1
+),
+catalog AS (
+  SELECT product_sku_id AS sku,
+         MIN(product_buying_category_name) AS buycat_name
+  FROM `%s`
+  GROUP BY 1
+),
+variant AS (
+  SELECT sku, brand, mainCategoryId, h3_desc
+  FROM `%s`
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY sku, brand ORDER BY mainCategoryId DESC, h3_desc
+  ) = 1
+),
+platform_weeks AS (
+  SELECT DATE_TRUNC(DATE(orderDateTime, 'Europe/Istanbul'), ISOWEEK) AS week_start_date,
+         SUM(quantity) AS platform_week_qty
+  FROM `%s`
+  WHERE DATE(orderDateTime, 'Europe/Istanbul')
+        BETWEEN @history_start AND @complete_through
+    AND quantity > 0
+    AND STRPOS(LOWER(CAST(status AS STRING)), 'cancel') = 0
+    AND STRPOS(LOWER(CAST(status AS STRING)), 'iptal') = 0
+  GROUP BY 1
+),
+planned_next_week AS (
+  SELECT s.company_name, s.sku, s.week_start_date,
+         MAX(IF(REGEXP_CONTAINS(LOWER(p.campaign_name), r'kasım|kasim'), 1, 0)) AS next_week_has_kasim_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(p.campaign_name), r'11[. ]?11'), 1, 0)) AS next_week_has_11_11_camp,
+         MAX(IF(STRPOS(LOWER(p.campaign_name), 'sepet') > 0, 1, 0)) AS next_week_has_sepet_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(p.campaign_name), r'flash|flaş'), 1, 0)) AS next_week_has_flash_sale_camp,
+         MAX(IF(REGEXP_CONTAINS(LOWER(p.campaign_name), r'kupon|coupon'), 1, 0)) AS next_week_has_coupon_camp,
+         MAX(IF(STRPOS(LOWER(p.campaign_name), 'efsane') > 0, 1, 0)) AS next_week_has_efsane_camp,
+         MAX(IF(STRPOS(LOWER(p.campaign_name), 'mega') > 0, 1, 0)) AS next_week_has_mega_camp,
+         MAX(IF(STRPOS(LOWER(p.campaign_name), 'premium') > 0, 1, 0)) AS next_week_has_premium_camp,
+         MAX(IF(STRPOS(LOWER(p.campaign_name), 'avantaj') > 0, 1, 0)) AS next_week_has_avantaj_camp
+  FROM sku_weeks AS s
+  LEFT JOIN `%s` AS p
+    ON p.product_sku_id = s.sku
+   AND p.campaign_date >= DATE_ADD(s.week_start_date, INTERVAL 7 DAY)
+   AND p.campaign_date < DATE_ADD(s.week_start_date, INTERVAL 14 DAY)
+   AND p.published_at <= TIMESTAMP(
+     DATETIME(DATE_ADD(s.week_start_date, INTERVAL 7 DAY), TIME '02:00:00'),
+     'Europe/Istanbul'
+   )
+  GROUP BY 1, 2, 3
+),
+weekly_base AS (
+  SELECT s.*,
+         EXTRACT(ISOWEEK FROM s.week_start_date) AS week_of_year,
+         EXTRACT(MONTH FROM s.week_start_date) AS month_no,
+         EXTRACT(QUARTER FROM s.week_start_date) AS quarter_no,
+         COALESCE(o.total_quantity, 0) AS total_quantity,
+         COALESCE(o.total_revenue, 0) AS total_revenue,
+         SAFE_DIVIDE(o.total_revenue, o.total_quantity) AS raw_weighted_price,
+         st.max_stock_quantity, st.avg_stock_quantity,
+         st.min_stock_quantity, st.stock_observed_days,
+         st.stock_days_available,
+         1 - SAFE_DIVIDE(st.stock_days_available, st.stock_observed_days) AS stockout_ratio,
+         IF(COALESCE(o.total_quantity, 0) > 0
+            OR COALESCE(st.stock_days_available, 0) > 0
+            OR lw.sku IS NOT NULL, 1, 0) AS weekly_stock_flag,
+         IF(COALESCE(o.total_quantity, 0) > 0 OR lw.sku IS NOT NULL, 1, 0) AS weekly_onsale_flag,
+         COALESCE(c.total_weekly_discount, 0) AS total_weekly_discount,
+         c.max_discount_rate, c.avg_discount_rate,
+         COALESCE(c.has_kasim_camp, 0) AS has_kasim_camp,
+         COALESCE(c.has_11_11_camp, 0) AS has_11_11_camp,
+         COALESCE(c.has_sepet_camp, 0) AS has_sepet_camp,
+         COALESCE(c.has_flash_sale_camp, 0) AS has_flash_sale_camp,
+         COALESCE(c.has_coupon_camp, 0) AS has_coupon_camp,
+         COALESCE(c.has_efsane_camp, 0) AS has_efsane_camp,
+         COALESCE(c.has_mega_camp, 0) AS has_mega_camp,
+         COALESCE(c.has_premium_camp, 0) AS has_premium_camp,
+         COALESCE(c.has_avantaj_camp, 0) AS has_avantaj_camp,
+         COALESCE(c.days_premium_camp, 0) AS days_premium_camp,
+         COALESCE(c.days_sepet_camp, 0) AS days_sepet_camp,
+         COALESCE(c.days_efsane_camp, 0) AS days_efsane_camp,
+         h.* EXCEPT (week_start_date),
+         cat.buycat_name, v.mainCategoryId, v.h3_desc,
+         p.platform_week_qty
+  FROM sku_weeks AS s
+  LEFT JOIN order_weeks AS o USING (company_name, sku, week_start_date)
+  LEFT JOIN stock_weeks AS st USING (sku, week_start_date)
+  LEFT JOIN listing_weeks AS lw USING (sku, week_start_date)
+  LEFT JOIN observed_campaign_weeks AS c USING (sku, week_start_date)
+  LEFT JOIN calendar_features AS h USING (week_start_date)
+  LEFT JOIN catalog AS cat USING (sku)
+  LEFT JOIN variant AS v USING (sku, brand)
+  LEFT JOIN platform_weeks AS p USING (week_start_date)
+),
+price_history AS (
+  SELECT b.*,
+         LAST_VALUE(raw_weighted_price IGNORE NULLS) OVER (
+           PARTITION BY company_name, sku ORDER BY week_start_date
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS last_price,
+         MAX(IF(raw_weighted_price IS NOT NULL, week_start_date, NULL)) OVER (
+           PARTITION BY company_name, sku ORDER BY week_start_date
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+         ) AS last_price_week
+  FROM weekly_base AS b
+),
+priced AS (
+  SELECT * EXCEPT(last_price),
+         IF(DATE_DIFF(week_start_date, last_price_week, DAY) <= 84,
+            last_price, NULL) AS weighted_weekly_price
+  FROM price_history
+),
+category_week AS (
+  SELECT buycat_name, week_start_date,
+         AVG(weighted_weekly_price) AS category_avg_price,
+         SUM(total_quantity) AS category_week_qty
+  FROM priced
+  WHERE buycat_name IS NOT NULL
+  GROUP BY 1, 2
+),
+category_trends AS (
+  SELECT c.buycat_name, c.week_start_date, c.category_week_qty,
+         SAFE_DIVIDE(c.category_week_qty - p1.category_week_qty,
+                     p1.category_week_qty) AS category_growth_1w,
+         SAFE_DIVIDE(c.category_week_qty - p4.category_week_qty,
+                     p4.category_week_qty) AS category_growth_4w
+  FROM category_week AS c
+  LEFT JOIN category_week AS p1
+    ON p1.buycat_name = c.buycat_name
+   AND p1.week_start_date = DATE_SUB(c.week_start_date, INTERVAL 7 DAY)
+  LEFT JOIN category_week AS p4
+    ON p4.buycat_name = c.buycat_name
+   AND p4.week_start_date = DATE_SUB(c.week_start_date, INTERVAL 28 DAY)
+),
+brand_week AS (
+  SELECT brand, week_start_date,
+         SUM(total_quantity) AS brand_week_qty
+  FROM priced
+  GROUP BY 1, 2
+),
+brand_trends AS (
+  SELECT b.brand, b.week_start_date, b.brand_week_qty,
+         SAFE_DIVIDE(b.brand_week_qty - prior.brand_week_qty,
+                     prior.brand_week_qty) AS brand_growth_1w
+  FROM brand_week AS b
+  LEFT JOIN brand_week AS prior
+    ON prior.brand = b.brand
+   AND prior.week_start_date = DATE_SUB(b.week_start_date, INTERVAL 7 DAY)
+),
+features AS (
+  SELECT p.* EXCEPT(last_price_week),
+         cw.category_week_qty, cw.category_growth_1w,
+         cw.category_growth_4w,
+         bw.brand_week_qty, bw.brand_growth_1w,
+         prior_cat.category_avg_price AS lag1_category_avg_price,
+         SAFE_DIVIDE(p.weighted_weekly_price, prior_cat.category_avg_price) AS relative_price_category,
+         LAG(p.total_quantity, 1) OVER sku_time AS lag_qty_1w,
+         LAG(p.total_quantity, 2) OVER sku_time AS lag_qty_2w,
+         LAG(p.total_quantity, 4) OVER sku_time AS lag_qty_4w,
+         LAG(p.total_quantity, 8) OVER sku_time AS lag_qty_8w,
+         LAG(p.total_quantity, 12) OVER sku_time AS lag_qty_12w,
+         LAG(p.total_quantity, 24) OVER sku_time AS lag_qty_24w,
+         LAG(p.total_quantity, 28) OVER sku_time AS lag_qty_28w,
+         LAG(p.total_quantity, 36) OVER sku_time AS lag_qty_36w,
+         LAG(p.total_quantity, 42) OVER sku_time AS lag_qty_42w,
+         LAG(p.total_quantity, 52) OVER sku_time AS lag_qty_52w,
+         LAG(p.weighted_weekly_price, 1) OVER sku_time AS price_lag_1w,
+         LAG(p.weighted_weekly_price, 2) OVER sku_time AS price_lag_2w,
+         LAG(p.weighted_weekly_price, 4) OVER sku_time AS price_lag_4w,
+         LAG(p.weighted_weekly_price, 8) OVER sku_time AS price_lag_8w,
+         LAG(p.weighted_weekly_price, 12) OVER sku_time AS price_lag_12w,
+         LAG(p.weighted_weekly_price, 24) OVER sku_time AS price_lag_24w,
+         LAG(p.weighted_weekly_price, 28) OVER sku_time AS price_lag_28w,
+         LAG(p.weighted_weekly_price, 36) OVER sku_time AS price_lag_36w,
+         LAG(p.weighted_weekly_price, 42) OVER sku_time AS price_lag_42w,
+         LAG(p.weighted_weekly_price, 52) OVER sku_time AS price_lag_52w,
+         COALESCE(AVG(p.total_quantity) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 28 PRECEDING AND 7 PRECEDING
+         ), 0) AS rolling_avg_qty_4w,
+         COALESCE(AVG(p.total_quantity) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 56 PRECEDING AND 7 PRECEDING
+         ), 0) AS rolling_avg_qty_8w,
+         COALESCE(AVG(p.total_quantity) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 84 PRECEDING AND 7 PRECEDING
+         ), 0) AS rolling_avg_qty_12w,
+         STDDEV_SAMP(p.total_quantity) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 84 PRECEDING AND 7 PRECEDING
+         ) AS rolling_std_qty_12w,
+         COUNTIF(p.total_quantity > 0) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 77 PRECEDING AND CURRENT ROW
+         ) AS active_weeks_last_12w,
+         COUNTIF(p.total_quantity > 0) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 175 PRECEDING AND CURRENT ROW
+         ) AS active_weeks_last_26w,
+         DATE_DIFF(p.week_start_date,
+           MIN(IF(p.total_quantity > 0, p.week_start_date, NULL)) OVER (
+             PARTITION BY p.company_name, p.sku ORDER BY p.week_start_date
+             ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ), WEEK) AS sku_age_weeks,
+         AVG(p.weighted_weekly_price) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 28 PRECEDING AND 7 PRECEDING
+         ) AS rolling_price_4w,
+         AVG(p.weighted_weekly_price) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 84 PRECEDING AND 7 PRECEDING
+         ) AS rolling_price_12w,
+         STDDEV_SAMP(p.weighted_weekly_price) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN 56 PRECEDING AND 7 PRECEDING
+         ) AS rolling_price_std_8w,
+         IF(p.weighted_weekly_price IS NULL, NULL,
+           SAFE_DIVIDE(
+             RANK() OVER (
+               PARTITION BY p.buycat_name, p.week_start_date
+               ORDER BY p.weighted_weekly_price
+             )
+             - COUNTIF(p.weighted_weekly_price IS NULL) OVER (
+               PARTITION BY p.buycat_name, p.week_start_date
+             )
+             + (COUNT(*) OVER (
+               PARTITION BY p.buycat_name, p.week_start_date,
+                            p.weighted_weekly_price
+             ) - 1) / 2,
+             COUNTIF(p.weighted_weekly_price IS NOT NULL) OVER (
+               PARTITION BY p.buycat_name, p.week_start_date
+             )
+           )) AS category_price_rank,
+         IF(p.weighted_weekly_price IS NULL, NULL,
+           SAFE_DIVIDE(
+             RANK() OVER (
+               PARTITION BY p.brand, p.week_start_date
+               ORDER BY p.weighted_weekly_price
+             )
+             - COUNTIF(p.weighted_weekly_price IS NULL) OVER (
+               PARTITION BY p.brand, p.week_start_date
+             )
+             + (COUNT(*) OVER (
+               PARTITION BY p.brand, p.week_start_date,
+                            p.weighted_weekly_price
+             ) - 1) / 2,
+             COUNTIF(p.weighted_weekly_price IS NOT NULL) OVER (
+               PARTITION BY p.brand, p.week_start_date
+             )
+           )) AS brand_price_rank,
+         COALESCE(DATE_DIFF(p.week_start_date, MAX(IF(p.total_quantity > 0, p.week_start_date, NULL)) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN UNBOUNDED PRECEDING AND 7 PRECEDING
+         ), WEEK), 999) AS weeks_since_last_sale,
+         COALESCE(DATE_DIFF(p.week_start_date, MAX(IF(p.stockout_ratio > 0, p.week_start_date, NULL)) OVER (
+           PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+           RANGE BETWEEN UNBOUNDED PRECEDING AND 7 PRECEDING
+         ), WEEK), 999) AS weeks_since_last_stockout,
+         COALESCE(next_h.has_ramazan, 0) AS next_week_has_ramazan,
+         COALESCE(next_h.has_kurban, 0) AS next_week_has_kurban,
+         COALESCE(next_h.has_new_year, 0) AS next_week_has_new_year,
+         COALESCE(next_h.has_23_nisan, 0) AS next_week_has_23_nisan,
+         COALESCE(next_h.has_may_holidays, 0) AS next_week_has_may_holidays,
+         COALESCE(next_h.has_30_agustos, 0) AS next_week_has_30_agustos,
+         COALESCE(next_h.has_29_ekim, 0) AS next_week_has_29_ekim,
+         COALESCE(next_h.has_school_back, 0) AS next_week_has_school_back,
+         COALESCE(next_h.has_anneler_gunu, 0) AS next_week_has_anneler_gunu,
+         plan.* EXCEPT(company_name, sku, week_start_date),
+         LEAD(p.total_quantity, 1) OVER sku_time AS target_next_week_qty,
+         IF(DATE_ADD(p.week_start_date, INTERVAL 34 DAY) <= @complete_through,
+            SUM(p.total_quantity) OVER (
+              PARTITION BY p.company_name, p.sku ORDER BY UNIX_DATE(p.week_start_date)
+              RANGE BETWEEN 7 FOLLOWING AND 28 FOLLOWING
+            ), NULL) AS target_next_4w_qty
+  FROM priced AS p
+  LEFT JOIN category_trends AS cw USING (buycat_name, week_start_date)
+  LEFT JOIN category_week AS prior_cat
+    ON prior_cat.buycat_name = p.buycat_name
+   AND prior_cat.week_start_date = DATE_SUB(p.week_start_date, INTERVAL 7 DAY)
+  LEFT JOIN brand_trends AS bw USING (brand, week_start_date)
+  LEFT JOIN calendar_features AS next_h
+    ON next_h.week_start_date = DATE_ADD(p.week_start_date, INTERVAL 7 DAY)
+  LEFT JOIN planned_next_week AS plan
+    USING (company_name, sku, week_start_date)
+  WINDOW sku_time AS (PARTITION BY p.company_name, p.sku ORDER BY p.week_start_date)
+),
+final_features AS (
+  SELECT f.*,
+         SAFE_DIVIDE(weighted_weekly_price - price_lag_1w, price_lag_1w) AS price_change_1w,
+         SAFE_DIVIDE(weighted_weekly_price - price_lag_4w, price_lag_4w) AS price_change_4w,
+         SAFE_DIVIDE(weighted_weekly_price, rolling_price_12w) AS price_vs_rolling12,
+         SAFE_DIVIDE(rolling_std_qty_12w, rolling_avg_qty_12w) AS rolling_cv_qty_12w,
+         SIN(2 * ACOS(-1) * week_of_year / 52) AS week_sin,
+         COS(2 * ACOS(-1) * week_of_year / 52) AS week_cos,
+         LN(NULLIF(weighted_weekly_price, 0)) AS log_price,
+         LN(total_quantity + 1) AS log_quantity,
+         SAFE_DIVIDE(rolling_avg_qty_4w, rolling_avg_qty_12w) AS sales_trend_4w_vs_12w
+  FROM features AS f
+)
+SELECT *
+FROM final_features
+WHERE week_start_date BETWEEN @origin_start AND @origin_end
+  AND DATE_ADD(week_start_date, INTERVAL 13 DAY) <= @complete_through
+  AND (weekly_onsale_flag = 1 OR weekly_stock_flag = 1)
+""";
+
+ASSERT @output_recent != @output_historical AS 'Output tables must differ';
+ASSERT (
+  SELECT LOGICAL_AND(REGEXP_CONTAINS(path, r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$'))
+  FROM UNNEST([
+    @orders_source, @stock_source, @listing_salable_source,
+    @listing_status_source, @campaign_observed_source,
+    @campaign_plan_source, @calendar_source, @catalog_source,
+    @variant_source, @output_recent, @output_historical
+  ]) AS path
+) AS 'Provide fully qualified table paths through query parameters';
+
+-- Both runs use the identical feature and target definitions.
+-- Recent paper period: 2020 through the last 2026 operating origin.
+-- Historical comparison: every eligible 2012-2018 origin week.
+FOR run IN (
+  SELECT * FROM UNNEST([
+    STRUCT(@output_recent AS output_table,
+           DATE '2020-01-01' AS start_date,
+           DATE '2026-11-02' AS end_date,
+           @recent_complete_through AS complete_date),
+    STRUCT(@output_historical AS output_table,
+           DATE '2012-01-01' AS start_date,
+           DATE '2018-12-31' AS end_date,
+           @historical_complete_through AS complete_date)
+  ])
+) DO
+  SET origin_start = run.start_date;
+  SET origin_end = run.end_date;
+  SET complete_through = run.complete_date;
+  SET history_start = DATE_SUB(DATE_TRUNC(origin_start, ISOWEEK), INTERVAL 52 WEEK);
+
+  ASSERT origin_end >= origin_start AS 'Invalid origin period';
+  ASSERT complete_through >= DATE_ADD(origin_end, INTERVAL 13 DAY)
+    AS 'The complete source must cover the full next-week target';
+
+  EXECUTE IMMEDIATE FORMAT("""
+    SELECT COUNT(*)
+    FROM UNNEST(GENERATE_DATE_ARRAY(@history_start, @complete_through)) AS day
+    LEFT JOIN `%s` AS c ON c.report_date = day
+    WHERE c.report_date IS NULL
+  """, @calendar_source)
+  INTO missing_calendar_days
+  USING history_start AS history_start,
+        complete_through AS complete_through;
+  ASSERT missing_calendar_days = 0
+    AS 'The dated holiday source must cover every source-calendar day';
+
+  EXECUTE IMMEDIATE FORMAT(
+    query_template,
+    run.output_table,
+    @orders_source,
+    @stock_source,
+    @listing_salable_source,
+    @listing_status_source,
+    @campaign_observed_source,
+    @calendar_source,
+    @catalog_source,
+    @variant_source,
+    @orders_source,
+    @campaign_plan_source
+  )
+  USING origin_start AS origin_start,
+        origin_end AS origin_end,
+        history_start AS history_start,
+        complete_through AS complete_through;
+END FOR;
