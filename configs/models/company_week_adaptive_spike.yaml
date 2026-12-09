@@ -1,0 +1,156 @@
+name: company_week_adaptive_spike
+task: regression
+company_column: company_name
+normal_point_column: adaptive_bottom_up_point
+normal_quantile_columns:
+  0.10: adaptive_bottom_up_p10
+  0.50: adaptive_bottom_up_p50
+  0.90: adaptive_bottom_up_p90
+prediction_quantiles: [0.10, 0.50, 0.90]
+max_prediction: 100000.0
+
+# A spike is relative to the company's own recent level, not a global quantity
+# threshold. This yields enough events for temporal CV without mixing company size.
+spike_reference_column: company_quantity_roll_13w_median
+spike_ratio: 1.50
+minimum_spike_quantity: 0.0
+classification_threshold: 0.50
+
+# Validation WMAPE selects the probability gate. Zero specialist weight is a
+# candidate, guaranteeing that the causal adaptive baseline remains available.
+optimize_gate: true
+# Require at least 0.5 percentage-point validation WMAPE improvement. Smaller
+# apparent gains were not stable across the 2024 -> 2025 regime shift.
+minimum_gate_wmape_improvement: 0.005
+gate_threshold: 0.30
+gate_power: 1.0
+gate_max_weight: 0.50
+gate_threshold_candidates: [0.0, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60]
+gate_power_candidates: [0.0, 0.5, 1.0, 2.0]
+gate_max_weight_candidates: [0.0, 0.25, 0.50, 0.75, 1.0]
+
+spike_classifier:
+  model: lightgbm
+  task: classification
+  feature_columns:
+    - company_name
+    - bottom_up_point
+    - bottom_up_positive_probability_mean
+    - bottom_up_relative_interval_width
+    - bottom_up_top1_sku_share
+    - bottom_up_top5_sku_share
+    - bottom_up_top_buycat_share
+    - bottom_up_buycat_entropy
+    - current_quantity_sum
+    - current_active_sku_count
+    - current_campaign_sku_count
+    - current_new_sku_count
+    - company_campaign_sku_share
+    - company_active_sku_deviation_4w
+    - company_quantity_roll_13w_cv
+    - company_quantity_roll_26w_p90
+    - company_quantity_roll_52w_p90
+    - company_quantity_yoy_log_ratio
+    - bottom_up_vs_company_roll13_log
+    - current_vs_company_roll13_log
+    - company_forecast_log_error_lag_1w
+    - company_forecast_log_error_roll_4w_median
+    - company_forecast_log_error_roll_8w_median
+    - company_forecast_log_error_roll_13w_median
+    - company_forecast_log_error_roll_8w_std
+    - adaptive_correction_factor_8w
+    - target_week_sin
+    - target_week_cos
+  categorical_columns: [company_name]
+  native_categorical: true
+  validation_metric: binary_logloss
+  params:
+    objective: binary
+    metric: binary_logloss
+    learning_rate: 0.03
+    n_estimators: 400
+    num_leaves: 7
+    max_depth: 3
+    min_child_samples: 15
+    feature_fraction: 0.80
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    reg_alpha: 0.20
+    reg_lambda: 2.00
+    class_weight: balanced
+    random_state: 145
+    n_jobs: 1
+    verbosity: -1
+    early_stopping_rounds: 50
+
+# Fixed from the earlier temporal Optuna study. It is trained on all company
+# weeks but receives weight only when the spike gate activates.
+spike_specialist:
+  model: company_week_tabnet
+  task: regression
+  anchor_column: bottom_up_point
+  company_column: company_name
+  correction_offset: 1.0
+  correction_strength: 0.60
+  log_ratio_clip: 1.25
+  calibration_prior_strength: 26
+  prediction_quantiles: [0.10, 0.50, 0.90]
+  max_prediction: 100000.0
+  params:
+    correction_strength: 0.60
+  backbone:
+    model: tabnet
+    task: regression
+    feature_columns:
+      - company_name
+      - bottom_up_point
+      - bottom_up_p10_sum
+      - bottom_up_p50_sum
+      - bottom_up_p90_sum
+      - bottom_up_positive_probability_mean
+      - bottom_up_predicted_active_skus
+      - forecast_sku_count
+      - bottom_up_top1_sku_share
+      - bottom_up_top_buycat_share
+      - bottom_up_buycat_entropy
+      - current_quantity_sum
+      - current_active_sku_count
+      - current_campaign_sku_count
+      - company_quantity_lag_1w
+      - company_quantity_lag_4w
+      - company_quantity_lag_13w
+      - company_quantity_lag_52w
+      - company_quantity_roll_4w_mean
+      - company_quantity_roll_13w_mean
+      - company_quantity_roll_13w_std
+      - company_quantity_yoy_log_ratio
+      - target_week_sin
+      - target_week_cos
+    categorical_columns: [company_name]
+    params:
+      n_d: 4
+      n_a: 8
+      n_steps: 2
+      gamma: 1.3961415281
+      lambda_sparse: 0.0000126814
+      n_independent: 1
+      n_shared: 1
+      mask_type: sparsemax
+      cat_emb_dim: 2
+      optimizer: adamw
+      optimizer_params:
+        lr: 0.0152423917
+        weight_decay: 0.001
+      seed: 42
+      verbose: 0
+      device_name: cpu
+    fit_params:
+      max_epochs: 30
+      patience: 6
+      batch_size: 128
+      virtual_batch_size: 32
+      num_workers: 0
+      drop_last: false
+      eval_metric: mae
+
+search_space: {}

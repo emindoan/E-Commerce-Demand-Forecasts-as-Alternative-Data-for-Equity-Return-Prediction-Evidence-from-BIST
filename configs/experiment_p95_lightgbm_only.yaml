@@ -1,0 +1,43 @@
+# Isolated challenger: every learned component is LightGBM. The original model
+# and all previous experiment/config artifacts remain read-only.
+experiment_name: demand_forecasting
+run_name: p95_lightgbm_only_dynamic_p95
+random_seed: 42
+
+models: [spike_uplift_hurdle]
+data_config: configs/data_spike_uplift.yaml
+evaluation_config: configs/evaluation.yaml
+optuna_config: configs/optuna.yaml
+
+# The pipeline creates a timestamped child and nests training/comparison outputs.
+output_root: outputs/thesis_analysis/p95_lightgbm_only
+evaluate_test: false
+
+cv:
+  n_splits: 4
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+# Reuse parameters selected on earlier train-period temporal CV experiments.
+# This makes the run a controlled architecture comparison without new test tuning.
+optuna: false
+mlflow: false
+save_fold_models: false
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: false
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+fail_fast: true
+
+model_composition:
+  base_p95_model_config: configs/models/spike_uplift_hurdle.yaml
+  occurrence_model_config: configs/models/hurdle.yaml
+  occurrence_best_params: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle/best_params.json
+  p95_stage_best_params: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle/best_params.json
+
+adaptive_comparison_config: configs/analysis_p95_lightgbm_only_adaptive_comparison.yaml

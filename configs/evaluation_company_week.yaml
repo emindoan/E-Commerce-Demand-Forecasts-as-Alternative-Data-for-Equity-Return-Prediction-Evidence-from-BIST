@@ -1,0 +1,33 @@
+regression_metrics:
+  - wmape
+  - smape
+  - mae
+  - rmse
+  - rmsle
+  - normalized_bias
+
+classification_metrics:
+  - accuracy
+  - precision
+  - recall
+  - f1
+  - roc_auc
+  - pr_auc
+
+group_columns:
+  - company_name
+
+# Every row is already a company-week forecast. P10/P50/P90 are evaluated
+# directly; no invalid summation of row quantiles is performed.
+probabilistic_group_columns: []
+probabilistic_aggregation_levels: []
+metadata_columns:
+  - target_week_start
+
+date_column: week_start_date
+quantiles: [0.95, 0.99]
+event_probability_threshold: 0.50
+quantity_positive_threshold: 0.50
+min_group_rows: 1
+save_predictions: true
+save_plots: true

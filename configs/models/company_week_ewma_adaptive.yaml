@@ -1,0 +1,11 @@
+name: company_week_ewma_adaptive
+task: regression
+company_column: company_name
+prediction_column: ewma_bottom_up_point
+prediction_quantiles: [0.10, 0.50, 0.90]
+direct_quantile_columns:
+  0.10: ewma_bottom_up_p10
+  0.50: ewma_bottom_up_p50
+  0.90: ewma_bottom_up_p90
+prior_strength: 26
+search_space: {}

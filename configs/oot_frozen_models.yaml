@@ -1,0 +1,58 @@
+# Additional OOT comparisons are post-hoc because the sealed 2026 protocol
+# pre-specified only three candidates. Keep these outputs separate from the
+# confirmatory tables and never tune a model from their 2026 outcomes.
+research_status: post_hoc_descriptive
+batch_size: 100000
+
+inputs:
+  raw_oot: data/raw/oot_df.parquet
+  processed_oot: data/processed/oot_df_frozen_contract_20260811.parquet
+
+models:
+  Naive lag-1:
+    artifact: outputs/experiments/demand_forecasting/20260729T081656393520Z_temporal_baseline/naive/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T081656393520Z_temporal_baseline/data_manifest.json
+    research_role: post_hoc_context
+
+  Classic LightGBM hurdle:
+    artifact: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/data_manifest.json
+    sha256: e11d439727af6c7981dcfa90f619ced422a4a4d9b1b0d111243ec5ec6026895f
+    research_role: sealed_candidate
+
+  XGBoost hurdle:
+    artifact: outputs/experiments/demand_forecasting/20260729T102630566644Z_temporal_baseline/hurdle_xgboost/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T102630566644Z_temporal_baseline/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Hierarchical Bayesian hurdle:
+    artifact: outputs/experiments/demand_forecasting/20260729T110101567170Z_hierarchical_bayesian_advi/hierarchical_bayesian/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T110101567170Z_hierarchical_bayesian_advi/data_manifest.json
+    research_role: post_hoc_challenger
+
+  TabNet hurdle:
+    artifact: outputs/experiments/demand_forecasting/20260729T111407024606Z_temporal_baseline/hurdle_tabnet/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T111407024606Z_temporal_baseline/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Hybrid TabNet-BHM-FTTransformer:
+    artifact: outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/hybrid_tabnet_bhm_fttransformer/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Dynamic-P95 v1:
+    artifact: outputs/experiments/demand_forecasting/20260730T183851450357Z_probabilistic_p95_spike_uplift/spike_uplift_hurdle/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260730T183851450357Z_probabilistic_p95_spike_uplift/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Dynamic-P95 hybrid v2:
+    artifact: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/data_manifest.json
+    sha256: 7ceadb85d299be946a2f2207a5fb4568daa224a55325270beee9f0e0a31728ef
+    research_role: sealed_candidate
+
+  Dynamic-P95 LightGBM-only:
+    artifact: outputs/thesis_analysis/p95_lightgbm_only/20260807T072547998905Z/training/experiments/demand_forecasting/20260807T072548059582Z_p95_lightgbm_only_dynamic_p95/spike_uplift_hurdle/final_model.joblib
+    data_manifest: outputs/thesis_analysis/p95_lightgbm_only/20260807T072547998905Z/training/experiments/demand_forecasting/20260807T072548059582Z_p95_lightgbm_only_dynamic_p95/data_manifest.json
+    sha256: ce5f7e967a2ac72c3d958601f083810e3f6f8c0e981a9fc2e7305a32796299bf
+    research_role: sealed_candidate

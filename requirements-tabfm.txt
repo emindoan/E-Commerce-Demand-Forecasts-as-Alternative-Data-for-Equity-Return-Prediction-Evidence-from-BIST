@@ -1,0 +1,11 @@
+# Dedicated Python 3.11 environment for the TabFM + MinT challenger.
+# The TabFM source commit is frozen to the revision used by the saved run.
+tabfm[pytorch] @ git+https://github.com/google-research/tabfm.git@fbb665569425fd2f490c6576b3af967876fe11ff
+safetensors==0.8.0
+torch==2.14.0
+numpy==2.4.6
+pandas==2.3.3
+scikit-learn==1.9.0
+pyarrow==17.0.0
+PyYAML==6.0.3
+hierarchicalforecast==1.5.1

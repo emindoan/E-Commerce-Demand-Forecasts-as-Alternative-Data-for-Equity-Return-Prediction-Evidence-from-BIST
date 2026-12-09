@@ -1,0 +1,98 @@
+experiment_name: company_week_demand_forecasting
+run_name: stage2_oof_winner_gate_catboost_tabnet
+random_seed: 42
+models: [company_week_oof_gate_catboost_tabnet]
+
+company_dataset:
+  stage1_artifacts:
+    root: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle
+    train_oof_glob: cv/fold_*/fold_*_predictions.parquet
+    validation: validation/validation_predictions.parquet
+    test: test/test_predictions.parquet
+  raw_data:
+    train: data/processed/train_df_imputed.parquet
+    valid: data/processed/valid_df_imputed.parquet
+    test: data/processed/test_df_imputed.parquet
+  output_dir: outputs/company_week_datasets/stage1_spike_uplift_v2
+  date_column: week_start_date
+  sku_column: sku
+  company_column: company_name
+  target: target_next_week_qty
+  adaptive_error_window_weeks: 8
+  adaptive_interval_window_weeks: 26
+  adaptive_factor_min: 0.65
+  adaptive_factor_max: 1.45
+
+evaluation_config: configs/evaluation_company_week.yaml
+optuna_config: configs/optuna.yaml
+model_configs:
+  company_week_oof_gate_catboost_tabnet: configs/models/company_week_oof_gate_lgb_tabnet.yaml
+model_overrides:
+  gate_classifier:
+    model: catboost
+    task: classification
+    feature_columns:
+      - company_name
+      - bottom_up_point
+      - bottom_up_positive_probability_mean
+      - bottom_up_relative_interval_width
+      - bottom_up_top1_sku_share
+      - bottom_up_top5_sku_share
+      - bottom_up_top_buycat_share
+      - bottom_up_buycat_entropy
+      - current_quantity_sum
+      - current_active_sku_count
+      - current_campaign_sku_count
+      - current_new_sku_count
+      - company_campaign_sku_share
+      - company_active_sku_deviation_4w
+      - company_quantity_roll_13w_cv
+      - company_quantity_roll_26w_p90
+      - company_quantity_roll_52w_p90
+      - company_quantity_yoy_log_ratio
+      - bottom_up_vs_company_roll13_log
+      - current_vs_company_roll13_log
+      - company_forecast_log_error_lag_1w
+      - company_forecast_log_error_roll_4w_median
+      - company_forecast_log_error_roll_8w_median
+      - company_forecast_log_error_roll_13w_median
+      - company_forecast_log_error_roll_8w_std
+      - adaptive_correction_factor_8w
+      - target_week_sin
+      - target_week_cos
+    params:
+      loss_function: Logloss
+      eval_metric: Logloss
+      iterations: 350
+      learning_rate: 0.025
+      depth: 3
+      l2_leaf_reg: 5.0
+      random_seed: 145
+      auto_class_weights: Balanced
+      thread_count: 1
+      verbose: false
+      od_type: Iter
+      od_wait: 40
+output_root: outputs
+leaderboard_filename: company_week_leaderboard.csv
+
+cv:
+  n_splits: 3
+  validation_weeks: 8
+  step_weeks: 8
+  gap_weeks: 1
+  min_train_weeks: 26
+  max_train_weeks: null
+
+optuna: false
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+save_fold_models: true
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: true
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+evaluate_test: false
+fail_fast: true

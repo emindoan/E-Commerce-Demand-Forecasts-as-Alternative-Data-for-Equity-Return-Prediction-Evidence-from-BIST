@@ -1,0 +1,80 @@
+# Free-only collection configuration for the five thesis firms.
+#
+# FMP symbols below were verified from the provider's own free search response
+# on 2026-10-14. Alpha's search returned no Turkish matches, so alpha_symbol is
+# deliberately left null. The .IST values are candidates only: the collector
+# probes COMPANY_OVERVIEW and accepts one only if Alpha independently returns
+# the requested ticker together with Turkey/TRY/BIST metadata.
+
+companies:
+  - ticker: ARCLK
+    company_name: Arcelik
+    alpha_symbol: null
+    alpha_probe_symbol: ARCLK.IST
+    fmp_symbol: ARCLK.IS
+  - ticker: GUBRF
+    company_name: Gubre Fabrikalari
+    alpha_symbol: null
+    alpha_probe_symbol: GUBRF.IST
+    fmp_symbol: GUBRF.IS
+  - ticker: MAVI
+    company_name: Mavi
+    alpha_symbol: null
+    alpha_probe_symbol: MAVI.IST
+    fmp_symbol: MAVI.IS
+  - ticker: SISE
+    company_name: Sisecam
+    alpha_symbol: null
+    alpha_probe_symbol: SISE.IST
+    fmp_symbol: SISE.IS
+  - ticker: ULKER
+    company_name: Ulker Biskuvi
+    alpha_symbol: null
+    alpha_probe_symbol: ULKER.IST
+    fmp_symbol: ULKER.IS
+
+# Curated, directly dated, public PDF URLs already audited in the thesis.  The
+# collector does not crawl broker sites or login pages.  It downloads a file
+# only when the response begins with the PDF signature; HTML/paywall/login
+# responses are discarded.
+broker_documents:
+  - source: Is_Yatirim
+    period: 2024Q2
+    published_at: 2024-07-31
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2024/07/2C2024_kar_tahminleri.pdf
+  - source: Is_Yatirim
+    period: 2024Q3
+    published_at: 2024-10-23
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2024/10/3C2024_kar_tahminleri_son-1.pdf
+  - source: Is_Yatirim
+    period: 2024Q4
+    published_at: 2025-01-31
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2025/01/4C2024_kar_tahminleri_TR_2.pdf
+  - source: Is_Yatirim
+    period: 2025Q1
+    published_at: 2025-04-24
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2025/04/1C2025_kar_tahminleri_TR.pdf
+  - source: Is_Yatirim
+    period: 2025Q2
+    published_at: 2025-07-22
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2025/07/2C2025_kar_tahminleri_TR_v2-1.pdf
+  - source: Is_Yatirim
+    period: 2025Q3
+    published_at: 2025-10-22
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2025/10/3C2025_kar_tahminleri_TR.pdf
+  - source: Is_Yatirim
+    period: 2025Q4
+    published_at: 2026-01-28
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2026/01/4C2025_kar_tahminleri_TR_V3.pdf
+  - source: Is_Yatirim
+    period: 2026Q1
+    published_at: 2026-04-22
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2026/04/1C2026_kar_tahminleri_TR.pdf
+  - source: Is_Yatirim
+    period: 2026Q2
+    published_at: 2026-07-24
+    url: https://arastirma.isyatirim.com.tr/wp-content/uploads/2026/07/2C2026_kar_tahminleri_TR-1.pdf
+  - source: Garanti_BBVA_Yatirim
+    period: 2025Q3
+    published_at: 2025-10-21T09:50:00+03:00
+    url: https://www.garantibbvayatirim.com.tr/medium/ResearchReports-Constant-57862.vsf

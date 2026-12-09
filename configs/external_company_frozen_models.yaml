@@ -1,0 +1,25 @@
+# Post-hoc cross-company transfer diagnostic.  No artifact below is refit or
+# selected using the external-company outcomes.
+research_status: post_hoc_descriptive
+batch_size: 100000
+
+inputs:
+  raw_oot: data/processed/price_elastic_data_anothercompanies_clean_raw.parquet
+  processed_oot: data/processed/price_elastic_data_anothercompanies_frozen_features.parquet
+
+models:
+  Naive lag-1:
+    artifact: outputs/experiments/demand_forecasting/20260729T081656393520Z_temporal_baseline/naive/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260729T081656393520Z_temporal_baseline/data_manifest.json
+    research_role: frozen_benchmark
+
+  Hybrid TabNet-BHM-FTTransformer:
+    artifact: outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/hybrid_tabnet_bhm_fttransformer/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/data_manifest.json
+    research_role: frozen_challenger
+
+  Dynamic-P95 hybrid v2:
+    artifact: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle/final_model.joblib
+    data_manifest: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/data_manifest.json
+    sha256: 7ceadb85d299be946a2f2207a5fb4568daa224a55325270beee9f0e0a31728ef
+    research_role: frozen_champion

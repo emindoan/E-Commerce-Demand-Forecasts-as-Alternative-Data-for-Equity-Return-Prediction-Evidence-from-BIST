@@ -1,0 +1,76 @@
+name: company_week_lightgbm
+task: regression
+
+prediction_quantiles: [0.10, 0.50, 0.90]
+categorical_columns: [company_name]
+native_categorical: true
+
+# Expected demand is the point forecast used by the financial-signal layer.
+point_model:
+  validation_metric: wmape
+  params:
+    objective: tweedie
+    tweedie_variance_power: 1.50
+    metric: "None"
+    learning_rate: 0.03
+    n_estimators: 1500
+    num_leaves: 15
+    max_depth: 5
+    min_child_samples: 8
+    feature_fraction: 0.85
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    reg_alpha: 0.10
+    reg_lambda: 1.00
+    random_state: 142
+    n_jobs: -1
+    verbosity: -1
+    early_stopping_rounds: 75
+
+# The same conservative tree structure is fitted independently for P10/P50/P90.
+quantile_model:
+  params:
+    objective: quantile
+    metric: quantile
+    learning_rate: 0.03
+    n_estimators: 1200
+    num_leaves: 15
+    max_depth: 5
+    min_child_samples: 8
+    feature_fraction: 0.85
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    reg_alpha: 0.10
+    reg_lambda: 1.00
+    random_state: 143
+    n_jobs: -1
+    verbosity: -1
+    early_stopping_rounds: 75
+
+# Keep the first baseline search compact. Alternative neural/Bayesian models will
+# later use the same prepared company-week data and temporal folds.
+search_space:
+  point_model.params.tweedie_variance_power:
+    type: float
+    low: 1.20
+    high: 1.80
+    step: 0.10
+  point_model.params.learning_rate:
+    type: float
+    low: 0.015
+    high: 0.08
+    log: true
+  point_model.params.num_leaves:
+    type: categorical
+    choices: [7, 15, 31]
+  point_model.params.max_depth:
+    type: categorical
+    choices: [3, 5, 7]
+  point_model.params.min_child_samples:
+    type: categorical
+    choices: [5, 8, 12, 20]
+  point_model.params.reg_lambda:
+    type: float
+    low: 0.01
+    high: 10.0
+    log: true

@@ -1,0 +1,63 @@
+experiment_name: demand_forecasting
+run_name: probabilistic_p95_spike_uplift_stage_features_v2
+random_seed: 42
+
+models:
+  - spike_uplift_hurdle
+
+data_config: configs/data_spike_uplift.yaml
+evaluation_config: configs/evaluation.yaml
+optuna_config: configs/optuna.yaml
+output_root: outputs
+
+cv:
+  n_splits: 4
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+optuna: true
+optuna_overrides:
+  n_trials: 40
+  timeout_seconds: 43200
+  n_jobs: 1
+  # Minimize mean temporal WMAPE + 0.15 * fold WMAPE standard deviation.
+  stability_penalty: 0.15
+  storage: sqlite:///outputs/optuna/spike_uplift_hurdle_stage_features_v2.db
+  study_name: spike_uplift_temporal_wmape_stage_features_v2
+  load_if_exists: true
+
+# Use the two most recent train-period folds for economical hyperparameter search.
+# The selected parameters are still assessed on all four folds below.
+optuna_cv:
+  n_splits: 2
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+# Tuning fits TabNet + the three LightGBM stages. Expensive BHM/FT experts are
+# introduced only after Optuna selects parameters, preventing 30 repeated fits.
+optuna_model_overrides:
+  spike_uplift_hurdle:
+    tree_only_tuning: true
+    optimize_regime_weights: false
+    # Optuna selects point-forecast parameters; scenario generation is only needed
+    # for the selected CV/validation/final models.
+    probabilistic_forecast: false
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+
+save_fold_models: false
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: false
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+
+evaluate_test: false
+fail_fast: true

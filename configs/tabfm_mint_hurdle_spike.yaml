@@ -1,0 +1,76 @@
+run_name: tabfm_v1_hurdle_spike_mint
+research_status: post_hoc_challenger
+random_seed: 20260903
+
+paths:
+  train: data/processed/train_df_imputed.parquet
+  valid: data/processed/valid_df_imputed.parquet
+  test: data/processed/test_df_imputed.parquet
+  checkpoint: outputs/model_store/google_tabfm_1_0_0_pytorch
+  output: outputs/thesis_analysis/tabfm_mint_hurdle_spike/20260903T000000Z
+
+tabfm:
+  source_repository: https://github.com/google-research/tabfm
+  source_commit: fbb665569425fd2f490c6576b3af967876fe11ff
+  checkpoint_id: google/tabfm-1.0.0-pytorch
+  backend: pytorch
+  device: mps
+  dtype: bfloat16
+  n_estimators: 2
+  max_context_rows: 256
+  inference_batch_size: 2048
+  cache_context: true
+  maybe_quantize_kv_cache: true
+
+hurdle:
+  occurrence_threshold_grid: [0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80]
+  spike_threshold_grid: [0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80]
+  threshold_metric: f1
+  spike_quantile: 0.95
+  minimum_spike_quantity: 10.0
+  min_group_positive_rows: 100
+  spike_group_levels:
+    - [company_name, buycat_name]
+    - [buycat_name]
+    - [company_name]
+
+features:
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_12w
+  - rolling_cv_qty_12w
+  - active_weeks_last_12w
+  - fe_weeks_since_last_sale_capped
+  - sku_age_weeks
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - week_sin
+  - week_cos
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - fe_total_weekly_discount_log
+  - fe_price_category_log_ratio
+  - fe_current_vs_roll12_log
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+
+categorical_features:
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc

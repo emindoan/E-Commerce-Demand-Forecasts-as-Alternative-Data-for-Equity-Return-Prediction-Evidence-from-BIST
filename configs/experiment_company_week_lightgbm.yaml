@@ -1,0 +1,69 @@
+experiment_name: company_week_demand_forecasting
+run_name: stage2_global_lightgbm_challenger
+random_seed: 42
+
+models:
+  - company_week_lightgbm
+
+company_dataset:
+  stage1_artifacts:
+    root: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle
+    train_oof_glob: cv/fold_*/fold_*_predictions.parquet
+    validation: validation/validation_predictions.parquet
+    test: test/test_predictions.parquet
+  raw_data:
+    train: data/processed/train_df_imputed.parquet
+    valid: data/processed/valid_df_imputed.parquet
+    test: data/processed/test_df_imputed.parquet
+  output_dir: outputs/company_week_datasets/stage1_spike_uplift_v2
+  date_column: week_start_date
+  sku_column: sku
+  company_column: company_name
+  target: target_next_week_qty
+
+evaluation_config: configs/evaluation_company_week.yaml
+optuna_config: configs/optuna.yaml
+model_configs:
+  company_week_lightgbm: configs/models/company_week_lightgbm.yaml
+output_root: outputs
+leaderboard_filename: company_week_leaderboard.csv
+
+cv:
+  n_splits: 3
+  validation_weeks: 8
+  step_weeks: 8
+  gap_weeks: 1
+  min_train_weeks: 26
+  max_train_weeks: null
+
+optuna: true
+optuna_overrides:
+  n_trials: 30
+  timeout_seconds: 3600
+  n_jobs: 1
+  stability_penalty: 0.20
+  storage: sqlite:///outputs/optuna/company_week_lightgbm.db
+  study_name: company_week_lightgbm_temporal_wmape
+  load_if_exists: true
+optuna_cv:
+  n_splits: 2
+  validation_weeks: 8
+  step_weeks: 8
+  gap_weeks: 1
+  min_train_weeks: 26
+  max_train_weeks: null
+optuna_model_overrides:
+  company_week_lightgbm:
+    point_only_tuning: true
+
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+save_fold_models: true
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: true
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+evaluate_test: false
+fail_fast: true

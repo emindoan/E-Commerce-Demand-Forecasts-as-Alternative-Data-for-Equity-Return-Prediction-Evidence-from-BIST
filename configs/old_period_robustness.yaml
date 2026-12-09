@@ -1,0 +1,33 @@
+research_status: post_hoc_different_period_robustness
+raw_data: data/raw/price_elast_raw_data_ed_olddate_with_all_features.parquet
+output_dir: outputs/old_period_robustness/2017_test
+processed_dir: data/processed/old_period_robustness
+prices: data/contracts/market_prices_2013_2018.parquet
+market_prices: data/contracts/xu100_prices_2013_2018.parquet
+
+splits:
+  train_end: 2016-06-27
+  validation_start: 2016-07-04
+  validation_end: 2016-12-26
+  test_start: 2017-01-02
+  test_end: 2017-12-04
+
+models:
+  random_seed: 42
+  learning_rate: 0.03
+  n_estimators: 1200
+  num_leaves: 31
+  min_child_samples: 40
+  early_stopping_rounds: 75
+  spike_quantile: 0.95
+  minimum_spike_quantity: 10
+  minimum_group_rows: 50
+
+returns:
+  holding_sessions: 5
+  beta_window_sessions: 252
+  beta_min_sessions: 60
+  transaction_cost_bps: 15
+  annual_borrow_bps: 300
+  hac_lags: 4
+  min_companies_for_ic: 3

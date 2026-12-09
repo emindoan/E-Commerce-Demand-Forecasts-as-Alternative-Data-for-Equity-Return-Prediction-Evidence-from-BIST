@@ -1,0 +1,176 @@
+name: company_week_oof_gate_lgb_fttransformer
+task: regression
+company_column: company_name
+time_column: time_index
+normal_point_column: adaptive_bottom_up_point
+normal_quantile_columns:
+  0.10: adaptive_bottom_up_p10
+  0.50: adaptive_bottom_up_p50
+  0.90: adaptive_bottom_up_p90
+prediction_quantiles: [0.10, 0.50, 0.90]
+max_prediction: 100000.0
+
+winner_absolute_margin: 0.0
+winner_relative_margin: 0.02
+minimum_regret_weight: 0.25
+maximum_regret_weight: 10.0
+
+internal_oof:
+  n_splits: 8
+  validation_weeks: 4
+  step_weeks: 4
+  gap_weeks: 1
+  min_train_weeks: 12
+  max_train_weeks: null
+
+classification_threshold: 0.50
+optimize_gate: true
+minimum_gate_wmape_improvement: 0.005
+gate_threshold: 0.70
+gate_power: 1.0
+gate_max_weight: 1.0
+gate_threshold_candidates: [0.50, 0.60, 0.70, 0.80, 0.90]
+gate_power_candidates: [0.0, 0.5, 1.0, 2.0]
+gate_max_weight_candidates: [0.0, 0.25, 0.50, 0.75, 1.0]
+
+gate_classifier:
+  model: lightgbm
+  task: classification
+  feature_columns:
+    - company_name
+    - bottom_up_point
+    - bottom_up_positive_probability_mean
+    - bottom_up_relative_interval_width
+    - bottom_up_top1_sku_share
+    - bottom_up_top5_sku_share
+    - bottom_up_top_buycat_share
+    - bottom_up_buycat_entropy
+    - current_quantity_sum
+    - current_active_sku_count
+    - current_campaign_sku_count
+    - current_new_sku_count
+    - company_campaign_sku_share
+    - company_active_sku_deviation_4w
+    - company_quantity_roll_13w_cv
+    - company_quantity_roll_26w_p90
+    - company_quantity_roll_52w_p90
+    - company_quantity_yoy_log_ratio
+    - bottom_up_vs_company_roll13_log
+    - current_vs_company_roll13_log
+    - company_forecast_log_error_lag_1w
+    - company_forecast_log_error_roll_4w_median
+    - company_forecast_log_error_roll_8w_median
+    - company_forecast_log_error_roll_13w_median
+    - company_forecast_log_error_roll_8w_std
+    - adaptive_correction_factor_8w
+    - target_week_sin
+    - target_week_cos
+  categorical_columns: [company_name]
+  native_categorical: true
+  validation_metric: binary_logloss
+  params:
+    objective: binary
+    metric: binary_logloss
+    learning_rate: 0.025
+    n_estimators: 350
+    num_leaves: 7
+    max_depth: 3
+    min_child_samples: 12
+    feature_fraction: 0.80
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    reg_alpha: 0.30
+    reg_lambda: 3.00
+    class_weight: balanced
+    random_state: 145
+    n_jobs: 1
+    verbosity: -1
+    early_stopping_rounds: 40
+
+# Fixed from the previous FT-Transformer temporal Optuna winner. It predicts a
+# bounded log-ratio correction around the bottom-up anchor, not raw quantity.
+specialist:
+  model: company_week_fttransformer
+  task: regression
+  anchor_column: bottom_up_point
+  company_column: company_name
+  correction_offset: 1.0
+  correction_strength: 0.50
+  log_ratio_clip: 1.25
+  calibration_prior_strength: 26
+  prediction_quantiles: [0.10, 0.50, 0.90]
+  max_prediction: 100000.0
+  params:
+    correction_strength: 0.50
+  backbone:
+    model: fttransformer
+    task: regression
+    response_link: identity
+    loss: huber
+    huber_beta: 0.20
+    early_stopping_metric: mae
+    feature_columns:
+      - company_name
+      - bottom_up_point
+      - bottom_up_p10_sum
+      - bottom_up_p50_sum
+      - bottom_up_p90_sum
+      - bottom_up_positive_probability_mean
+      - bottom_up_predicted_active_skus
+      - forecast_sku_count
+      - bottom_up_top1_sku_share
+      - bottom_up_top_buycat_share
+      - bottom_up_buycat_entropy
+      - current_quantity_sum
+      - current_active_sku_count
+      - current_campaign_sku_count
+      - company_quantity_lag_1w
+      - company_quantity_lag_4w
+      - company_quantity_lag_13w
+      - company_quantity_lag_52w
+      - company_quantity_roll_4w_mean
+      - company_quantity_roll_13w_mean
+      - company_quantity_roll_13w_std
+      - company_quantity_yoy_log_ratio
+      - target_week_sin
+      - target_week_cos
+    categorical_columns: [company_name]
+    log1p_columns:
+      - bottom_up_point
+      - bottom_up_p10_sum
+      - bottom_up_p50_sum
+      - bottom_up_p90_sum
+      - bottom_up_predicted_active_skus
+      - forecast_sku_count
+      - current_quantity_sum
+      - current_active_sku_count
+      - current_campaign_sku_count
+      - company_quantity_lag_1w
+      - company_quantity_lag_4w
+      - company_quantity_lag_13w
+      - company_quantity_lag_52w
+      - company_quantity_roll_4w_mean
+      - company_quantity_roll_13w_mean
+      - company_quantity_roll_13w_std
+    params:
+      token_dimension: 16
+      depth: 1
+      heads: 4
+      dropout: 0.2848703157
+      feedforward_multiplier: 2
+      learning_rate: 0.0029733553
+      weight_decay: 0.0010496273
+    fit_params:
+      max_epochs: 30
+      patience: 6
+      minimum_delta: 0.0001
+      batch_size: 64
+      prediction_batch_size: 512
+      gradient_clip: 1.0
+      num_workers: 0
+    device: cpu
+    min_prediction: -1.25
+    max_prediction: 1.25
+    random_seed: 43
+
+search_space: {}

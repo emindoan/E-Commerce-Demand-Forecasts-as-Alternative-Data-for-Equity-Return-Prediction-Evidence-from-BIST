@@ -1,0 +1,13 @@
+enabled: true
+
+# This is the out-of-time fold selection metric, not the model training loss.
+# Supported regression choices: wmape, smape, mae, rmse, rmsle.
+objective_metric: wmape
+direction: minimize
+n_trials: 30
+timeout_seconds: 7200
+
+# Keep one Optuna worker; tree models already use CPU parallelism internally.
+n_jobs: 1
+sampler: tpe
+pruner: median

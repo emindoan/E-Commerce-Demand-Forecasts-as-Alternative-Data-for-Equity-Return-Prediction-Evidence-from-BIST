@@ -1,0 +1,114 @@
+name: hurdle
+task: hurdle
+
+# Stage 1: target_positive = (target_next_week_qty > 0).astype(int)
+threshold: 0.50
+optimize_threshold: true
+threshold_metric: f1
+threshold_min: 0.05
+threshold_max: 0.95
+threshold_step: 0.01
+
+# hard_threshold: 0 below threshold, conditional quantity above threshold.
+# expected_value: probability * conditional quantity (recommended as a benchmark).
+prediction_mode: hard_threshold
+
+classifier:
+  model: lightgbm
+  task: classification
+  params:
+    objective: binary
+    metric: average_precision
+    learning_rate: 0.03
+    n_estimators: 3000
+    num_leaves: 63
+    min_child_samples: 50
+    feature_fraction: 0.80
+    bagging_fraction: 0.80
+    bagging_freq: 1
+    class_weight: balanced
+    reg_alpha: 0.0
+    reg_lambda: 0.0
+    random_state: 42
+    n_jobs: -1
+    verbosity: -1
+    early_stopping_rounds: 100
+
+# Stage 2: fitted only where target_next_week_qty > 0.
+regressor:
+  model: lightgbm
+  task: regression
+  validation_metric: wmape
+  params:
+    objective: tweedie
+    tweedie_variance_power: 1.30
+    metric: "None"
+    learning_rate: 0.03
+    n_estimators: 3000
+    num_leaves: 63
+    min_child_samples: 50
+    feature_fraction: 0.80
+    bagging_fraction: 0.80
+    bagging_freq: 1
+    reg_alpha: 0.0
+    reg_lambda: 0.0
+    random_state: 42
+    n_jobs: -1
+    verbosity: -1
+    early_stopping_rounds: 100
+
+# Dot-delimited names are applied to the appropriate stage by ExperimentRunner.
+# Optuna still minimizes final out-of-time WMAPE; each fold chooses threshold by F1.
+search_space:
+  classifier.params.learning_rate:
+    type: float
+    low: 0.01
+    high: 0.08
+    log: true
+  classifier.params.num_leaves:
+    type: int
+    low: 31
+    high: 127
+    step: 16
+  classifier.params.min_child_samples:
+    type: int
+    low: 20
+    high: 200
+    step: 20
+  classifier.params.feature_fraction:
+    type: float
+    low: 0.65
+    high: 1.00
+  classifier.params.reg_lambda:
+    type: float
+    low: 0.00000001
+    high: 10.0
+    log: true
+  regressor.params.learning_rate:
+    type: float
+    low: 0.01
+    high: 0.08
+    log: true
+  regressor.params.num_leaves:
+    type: int
+    low: 31
+    high: 127
+    step: 16
+  regressor.params.min_child_samples:
+    type: int
+    low: 20
+    high: 200
+    step: 20
+  regressor.params.feature_fraction:
+    type: float
+    low: 0.65
+    high: 1.00
+  regressor.params.reg_lambda:
+    type: float
+    low: 0.00000001
+    high: 10.0
+    log: true
+  regressor.params.tweedie_variance_power:
+    type: float
+    low: 1.10
+    high: 1.90

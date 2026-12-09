@@ -1,0 +1,10 @@
+name: company_week_bottom_up
+task: regression
+prediction_column: bottom_up_point
+company_column: company_name
+prediction_quantiles: [0.10, 0.50, 0.90]
+
+# Company residual quantiles are shrunk toward the global OOF residual
+# distribution. This stabilizes calibration with only about 52 weeks/company.
+prior_strength: 26
+search_space: {}

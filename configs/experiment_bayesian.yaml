@@ -1,0 +1,35 @@
+experiment_name: demand_forecasting
+run_name: hierarchical_bayesian_advi
+random_seed: 42
+
+models:
+  - hierarchical_bayesian
+
+data_config: configs/data_bayesian.yaml
+evaluation_config: configs/evaluation.yaml
+optuna_config: configs/optuna.yaml
+output_root: outputs
+
+cv:
+  n_splits: 4
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+optuna: false
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+
+# Posterior summaries are compact, but fold models are not needed by default.
+save_fold_models: false
+save_fold_predictions: false
+save_fold_plots: false
+full_fold_reports: false
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+
+evaluate_test: false
+fail_fast: true

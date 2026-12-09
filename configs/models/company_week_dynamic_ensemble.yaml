@@ -1,0 +1,36 @@
+name: company_week_dynamic_ensemble
+task: regression
+company_column: company_name
+time_column: time_index
+prediction_quantiles: [0.10, 0.50, 0.90]
+
+components:
+  adaptive:
+    point_column: adaptive_bottom_up_point
+    quantile_columns:
+      0.10: adaptive_bottom_up_p10
+      0.50: adaptive_bottom_up_p50
+      0.90: adaptive_bottom_up_p90
+  ewma:
+    point_column: ewma_bottom_up_point
+    quantile_columns:
+      0.10: ewma_bottom_up_p10
+      0.50: ewma_bottom_up_p50
+      0.90: ewma_bottom_up_p90
+  kalman:
+    point_column: kalman_bottom_up_point
+    quantile_columns:
+      0.10: kalman_bottom_up_p10
+      0.50: kalman_bottom_up_p50
+      0.90: kalman_bottom_up_p90
+
+# Select only from the most recent training period. Candidate weights are
+# evaluated in temporal blocks and penalized for unstable block WMAPE.
+optimize_weights: true
+selection_weeks: 26
+stability_block_weeks: 8
+stability_penalty: 0.15
+weight_step: 0.10
+adaptive_component: adaptive
+adaptive_weight_floor: 0.20
+search_space: {}

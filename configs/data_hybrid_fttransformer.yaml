@@ -1,0 +1,84 @@
+paths:
+  train: data/processed/train_df_imputed.parquet
+  valid: data/processed/valid_df_imputed.parquet
+  test: data/processed/test_df_imputed.parquet
+
+target:
+  regression: target_next_week_qty
+
+date_column: week_start_date
+keys:
+  - sku
+  - week_start_date
+
+# Union of the three model-specific feature sets. Each child adapter selects only
+# its own columns, so SKU is not accidentally passed to the occurrence classifier.
+feature_include:
+  - week_start_date
+  - sku
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - sales_probability_last_12w
+  - sku_age_weeks
+  - category_price_rank
+  - brand_price_rank
+  - week_sin
+  - week_cos
+  - year
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_23_nisan
+  - next_week_has_may_holidays
+  - next_week_has_30_agustos
+  - next_week_has_29_ekim
+  - next_week_has_school_back
+  - next_week_has_anneler_gunu
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+
+categorical:
+  - sku
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc

@@ -1,0 +1,124 @@
+name: hurdle_tabnet
+task: hurdle
+
+threshold: 0.50
+optimize_threshold: true
+threshold_metric: f1
+threshold_min: 0.05
+threshold_max: 0.95
+threshold_step: 0.01
+prediction_mode: hard_threshold
+
+classifier:
+  model: tabnet
+  task: classification
+  categorical_columns:
+    - mainCategoryId
+    - h3_desc
+  params:
+    n_d: 32
+    n_a: 32
+    n_steps: 5
+    gamma: 1.5
+    lambda_sparse: 0.0001
+    n_independent: 2
+    n_shared: 2
+    mask_type: sparsemax
+    cat_emb_dim: 2
+    optimizer: adam
+    optimizer_params:
+      lr: 0.02
+    seed: 42
+    verbose: 10
+    device_name: auto
+  fit_params:
+    max_epochs: 100
+    patience: 15
+    batch_size: 8192
+    virtual_batch_size: 512
+    num_workers: 0
+    drop_last: false
+    eval_metric: auc
+    weights: 1
+
+regressor:
+  model: tabnet
+  task: regression
+  categorical_columns:
+    - mainCategoryId
+    - h3_desc
+  params:
+    n_d: 32
+    n_a: 32
+    n_steps: 5
+    gamma: 1.5
+    lambda_sparse: 0.0001
+    n_independent: 2
+    n_shared: 2
+    mask_type: sparsemax
+    cat_emb_dim: 2
+    optimizer: adam
+    optimizer_params:
+      lr: 0.02
+    seed: 43
+    verbose: 10
+    device_name: auto
+  fit_params:
+    max_epochs: 100
+    patience: 15
+    batch_size: 8192
+    virtual_batch_size: 512
+    num_workers: 0
+    drop_last: false
+    eval_metric: mae
+
+# One Optuna study jointly tunes both TabNet stages and minimizes final fold WMAPE.
+search_space:
+  classifier.params.n_d:
+    type: categorical
+    choices: [16, 32, 64]
+  classifier.params.n_a:
+    type: categorical
+    choices: [16, 32, 64]
+  classifier.params.n_steps:
+    type: int
+    low: 3
+    high: 7
+  classifier.params.gamma:
+    type: float
+    low: 1.0
+    high: 2.0
+  classifier.params.lambda_sparse:
+    type: float
+    low: 0.000001
+    high: 0.01
+    log: true
+  classifier.params.optimizer_params.lr:
+    type: float
+    low: 0.001
+    high: 0.03
+    log: true
+  regressor.params.n_d:
+    type: categorical
+    choices: [16, 32, 64]
+  regressor.params.n_a:
+    type: categorical
+    choices: [16, 32, 64]
+  regressor.params.n_steps:
+    type: int
+    low: 3
+    high: 7
+  regressor.params.gamma:
+    type: float
+    low: 1.0
+    high: 2.0
+  regressor.params.lambda_sparse:
+    type: float
+    low: 0.000001
+    high: 0.01
+    log: true
+  regressor.params.optimizer_params.lr:
+    type: float
+    low: 0.001
+    high: 0.03
+    log: true

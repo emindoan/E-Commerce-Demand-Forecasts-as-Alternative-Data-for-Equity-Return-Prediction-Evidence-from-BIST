@@ -1,0 +1,139 @@
+paths:
+  # Produced by: python -m src.oot_main ...
+  sku_forecasts: outputs/oot_all_models/oot_sku_predictions.parquet
+  security_master: data/contracts/company_security_master.csv
+  market_prices: data/contracts/market_prices.parquet
+  # Optional company-forecast panel ending before 2026 for PIT signal scaling.
+  signal_history_company: data/contracts/signal_history_company.parquet
+  # Company-week returns for BIST100, the mapped BIST sector index, BIST30
+  # futures, and the executable weekly overnight/cash benchmark.
+  systematic_returns: data/contracts/systematic_returns.parquet
+  controls: null
+  factor_returns: null
+  output_dir: outputs/equity_signal/oot_2026
+
+forecast:
+  prediction_column: prediction__dynamic_p95_hybrid_v2
+  baseline_prediction_column: prediction__naive_lag_1
+
+aggregation:
+  price_column: weighted_weekly_price
+  current_revenue_column: total_revenue
+  current_quantity_column: total_quantity
+  target_offset_days: 7
+  # Confirm this against the business process. This assumes a row dated Monday t
+  # is finalized at 02:00 on Monday t+1 for demand in week t+1.
+  signal_offset_days: 7
+  signal_hour_local: 2
+  signal_timezone: Europe/Istanbul
+
+signals:
+  rolling_window: 26
+  min_history: 8
+  winsor_limit: 5.0
+
+returns:
+  price_date_column: trade_date
+  open_column: open_adjusted
+  close_column: close_adjusted
+  holding_sessions: 5
+  execution_buffer_minutes: 5
+
+residualization:
+  # Enable only after systematic_returns and at least 52 earlier company-signal
+  # weeks are supplied. Betas never use the current week's realized return.
+  enabled: false
+  stock_return_column: forward_return
+  market_return_column: market_return
+  sector_return_column: sector_return
+  hedge_return_column: bist30_futures_return
+  window: 104
+  min_history: 52
+  # Recommended: sector risk is residualized against BIST100 before the stock
+  # regression, preventing the same market shock from being subtracted twice.
+  method: orthogonalized_sector
+  ridge: 1.0e-8
+
+research:
+  # Raw cross-sectional rank remains available during the first eight weeks;
+  # PIT z-scores intentionally require eight prior observations per company.
+  signal_column: forecast_surprise_raw_rank
+  # Change to idiosyncratic_return when residualization is enabled.
+  return_column: forward_return
+  min_companies_for_ic: 3
+  quantiles: 2
+  hac_lags: 4
+  control_columns: []
+  fama_macbeth_sector_column: null
+  factor_columns: []
+  ablation_signal_columns:
+    - forecast_surprise_raw_rank
+    - forecast_surprise_z_rank
+    - predicted_demand_growth_rank
+    - forecast_revision_rank
+
+portfolio:
+  # Five firms are insufficient for strict sector-neutral portfolios, especially
+  # when a sector contains only one firm. Enable after expanding the universe.
+  sector_neutral: false
+  position_cap: 0.5
+  transaction_cost_bps: 15.0
+  annual_borrow_bps: 300.0
+
+stock_models:
+  # This route is off until pre-2026 signal/return history is provided through
+  # signal_history_company, market_prices, and systematic_returns.
+  enabled: false
+  target_column: idiosyncratic_return
+  demand_features:
+    - forecast_surprise_z
+    - forecast_surprise_raw
+    - predicted_demand_growth
+  lookback: 4
+  min_train_observations: 52
+  retrain_every: 1
+  # Each item is fitted separately for each company. No company pooling occurs.
+  models:
+    - arx
+    - bayesian_ridge
+    - elastic_net
+    - pls
+  model_params:
+    arx:
+      alpha: 1.0
+    elastic_net:
+      alpha: 0.01
+      l1_ratio: 0.2
+    pls:
+      n_components: 2
+    lightgbm:
+      max_depth: 3
+      num_leaves: 7
+    xgboost:
+      max_depth: 3
+    tcn:
+      hidden_size: 8
+      dropout: 0.3
+      epochs: 100
+    lstm:
+      hidden_size: 8
+      dropout: 0.3
+      epochs: 100
+  # Available additions: lightgbm, xgboost, tcn, lstm. TFT is gated for the
+  # tiny sample; GNN is rejected because it contradicts no-pooling estimation.
+
+threshold_strategy:
+  enabled: false
+  positions:
+    signal_column: forecast_surprise_z
+    threshold: 1.5
+    entry_mode: above
+    hedge_beta_column: beta_bist30_futures
+    futures_return_column: bist30_futures_return
+    risk_free_column: risk_free_return
+  backtest:
+    stock_return_column: forward_return
+    futures_return_column: bist30_futures_return
+    risk_free_column: risk_free_return
+    stock_transaction_cost_bps: 15.0
+    futures_transaction_cost_bps: 3.0

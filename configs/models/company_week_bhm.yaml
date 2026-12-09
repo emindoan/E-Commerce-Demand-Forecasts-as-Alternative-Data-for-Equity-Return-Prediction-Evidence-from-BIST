@@ -1,0 +1,57 @@
+name: company_week_bhm
+task: regression
+company_column: company_name
+anchor_column: bottom_up_point
+correction_offset: 1.0
+correction_strength: 0.35
+optimize_correction_strength: true
+correction_strength_max: 0.60
+correction_strength_step: 0.05
+log_ratio_clip: 1.25
+prediction_quantiles: [0.10, 0.50, 0.90]
+calibration_prior_strength: 26
+max_prediction: 100000.0
+
+# Global -> company partial pooling. SKU and buy-category effects do not belong
+# here because the Stage-2 row is already aggregated to company-week.
+fixed_effects:
+  - bottom_up_point
+  - bottom_up_positive_probability_mean
+  - bottom_up_top1_sku_share
+  - bottom_up_top_buycat_share
+  - bottom_up_buycat_entropy
+  - current_quantity_sum
+  - current_active_sku_count
+  - current_campaign_sku_count
+  - company_quantity_lag_1w
+  - company_quantity_roll_4w_mean
+  - company_quantity_roll_13w_mean
+  - company_quantity_roll_13w_std
+  - company_quantity_yoy_log_ratio
+  - target_week_sin
+  - target_week_cos
+log1p_columns:
+  - bottom_up_point
+  - current_quantity_sum
+  - current_active_sku_count
+  - current_campaign_sku_count
+  - company_quantity_lag_1w
+  - company_quantity_roll_4w_mean
+  - company_quantity_roll_13w_mean
+  - company_quantity_roll_13w_std
+
+intercept_prior_scale: 0.35
+fixed_effect_prior_scale: 0.20
+company_prior_scale: 0.30
+observation_prior_scale: 0.40
+degrees_freedom_prior_mean: 10.0
+advi_iterations: 5000
+learning_rate: 0.01
+posterior_draws: 300
+predictive_draws: 200
+random_seed: 44
+progressbar: true
+
+# Priors and correction strength should be selected from temporal validation,
+# not by repeatedly running expensive variational inference in Optuna.
+search_space: {}

@@ -1,0 +1,139 @@
+name: fttransformer
+task: regression
+
+# Standalone FT can consume zero and positive raw integer quantities directly.
+loss: negative_binomial
+negative_binomial_dispersion: 1.0
+learn_dispersion: true
+early_stopping_metric: wmape
+
+feature_columns:
+  - sku
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - sales_probability_last_12w
+  - sku_age_weeks
+  - category_price_rank
+  - brand_price_rank
+  - week_sin
+  - week_cos
+  - year
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_school_back
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+
+categorical_columns:
+  - sku
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+
+# Raw heavy-tailed history and group-volume features are transformed inside each
+# fold; the parquet data and raw target remain unchanged.
+log1p_columns:
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+
+params:
+  token_dimension: 32
+  depth: 3
+  heads: 8
+  dropout: 0.15
+  feedforward_multiplier: 4
+  learning_rate: 0.001
+  weight_decay: 0.0001
+
+fit_params:
+  max_epochs: 50
+  patience: 8
+  minimum_delta: 0.00001
+  batch_size: 512
+  prediction_batch_size: 2048
+  gradient_clip: 1.0
+  num_workers: 0
+
+# Negative-Binomial lgamma is not implemented by Apple MPS; CUDA remains usable
+# when selected explicitly on a compatible machine.
+device: cpu
+max_prediction: 20000.0
+random_seed: 42
+
+search_space:
+  params.token_dimension:
+    type: categorical
+    choices: [16, 32, 64]
+  params.depth:
+    type: int
+    low: 2
+    high: 5
+  params.heads:
+    type: categorical
+    choices: [4, 8]
+  params.dropout:
+    type: float
+    low: 0.05
+    high: 0.35
+  params.learning_rate:
+    type: float
+    low: 0.0001
+    high: 0.003
+    log: true
+  params.weight_decay:
+    type: float
+    low: 0.000001
+    high: 0.01
+    log: true

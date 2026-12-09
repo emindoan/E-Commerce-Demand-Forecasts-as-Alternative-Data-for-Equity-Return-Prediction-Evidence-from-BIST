@@ -1,0 +1,36 @@
+experiment_name: demand_forecasting
+run_name: tabnet_bhm_fttransformer_hurdle
+random_seed: 42
+
+models:
+  - hybrid_tabnet_bhm_fttransformer
+
+data_config: configs/data_hybrid_fttransformer.yaml
+evaluation_config: configs/evaluation.yaml
+optuna_config: configs/optuna.yaml
+output_root: outputs
+
+cv:
+  n_splits: 4
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+optuna: false
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+
+# Neural/Bayesian fold artifacts are large; aggregate fold metrics are retained.
+save_fold_models: false
+# Required when ensemble weights will be learned from temporal OOF predictions.
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: false
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+
+evaluate_test: false
+fail_fast: true

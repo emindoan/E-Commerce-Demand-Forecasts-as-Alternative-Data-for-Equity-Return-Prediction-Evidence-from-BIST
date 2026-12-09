@@ -1,0 +1,35 @@
+paths:
+  train: data/processed/train_df_imputed.parquet
+  valid: data/processed/valid_df_imputed.parquet
+  test: data/processed/test_df_imputed.parquet
+
+target:
+  regression: target_next_week_qty
+
+date_column: week_start_date
+keys:
+  - sku
+  - week_start_date
+
+# The Bayesian adapter needs hierarchy/time columns inside its model matrix.
+feature_include:
+  - sku
+  - company_name
+  - buycat_name
+  - week_start_date
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_weeks_since_last_sale_capped
+  - active_weeks_last_12w
+  - fe_next_week_campaign_count
+  - next_week_has_premium_camp
+  - next_week_has_sepet_camp
+  - next_week_has_efsane_camp
+  - fe_price_vs_roll12_log
+  - fe_price_category_log_ratio
+
+categorical:
+  - sku
+  - company_name
+  - buycat_name

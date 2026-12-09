@@ -1,0 +1,100 @@
+name: company_week_tabnet
+task: regression
+anchor_column: bottom_up_point
+company_column: company_name
+correction_offset: 1.0
+correction_strength: 0.25
+log_ratio_clip: 1.25
+calibration_prior_strength: 26
+prediction_quantiles: [0.10, 0.50, 0.90]
+max_prediction: 100000.0
+
+# Optuna may select zero, which safely falls back to the bottom-up forecast.
+params:
+  correction_strength: 0.25
+
+backbone:
+  model: tabnet
+  task: regression
+  feature_columns:
+    - company_name
+    - bottom_up_point
+    - bottom_up_p10_sum
+    - bottom_up_p50_sum
+    - bottom_up_p90_sum
+    - bottom_up_positive_probability_mean
+    - bottom_up_predicted_active_skus
+    - forecast_sku_count
+    - bottom_up_top1_sku_share
+    - bottom_up_top_buycat_share
+    - bottom_up_buycat_entropy
+    - current_quantity_sum
+    - current_active_sku_count
+    - current_campaign_sku_count
+    - company_quantity_lag_1w
+    - company_quantity_lag_4w
+    - company_quantity_lag_13w
+    - company_quantity_lag_52w
+    - company_quantity_roll_4w_mean
+    - company_quantity_roll_13w_mean
+    - company_quantity_roll_13w_std
+    - company_quantity_yoy_log_ratio
+    - target_week_sin
+    - target_week_cos
+  categorical_columns: [company_name]
+  params:
+    n_d: 8
+    n_a: 8
+    n_steps: 3
+    gamma: 1.3
+    lambda_sparse: 0.001
+    n_independent: 1
+    n_shared: 1
+    mask_type: sparsemax
+    cat_emb_dim: 2
+    optimizer: adamw
+    optimizer_params:
+      lr: 0.01
+      weight_decay: 0.001
+    seed: 42
+    verbose: 0
+    device_name: cpu
+  fit_params:
+    max_epochs: 30
+    patience: 6
+    batch_size: 128
+    virtual_batch_size: 32
+    num_workers: 0
+    drop_last: false
+    eval_metric: mae
+
+search_space:
+  params.correction_strength:
+    type: float
+    low: 0.0
+    high: 0.60
+    step: 0.10
+  backbone.params.n_d:
+    type: categorical
+    choices: [4, 8, 16]
+  backbone.params.n_a:
+    type: categorical
+    choices: [4, 8, 16]
+  backbone.params.n_steps:
+    type: int
+    low: 2
+    high: 4
+  backbone.params.gamma:
+    type: float
+    low: 1.0
+    high: 1.8
+  backbone.params.lambda_sparse:
+    type: float
+    low: 0.00001
+    high: 0.01
+    log: true
+  backbone.params.optimizer_params.lr:
+    type: float
+    low: 0.001
+    high: 0.02
+    log: true

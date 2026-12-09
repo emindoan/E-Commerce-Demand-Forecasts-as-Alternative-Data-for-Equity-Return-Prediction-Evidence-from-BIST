@@ -1,0 +1,91 @@
+# All Stage-2 applications below are retrospective/post-hoc relative to the
+# sealed three-candidate 2026 protocol. They are useful for robustness analysis,
+# not for selecting a winner from the same OOT outcomes.
+research_status: post_hoc_descriptive
+batch_size: 4096
+
+inputs:
+  processed_oot: data/processed/oot_df_frozen_contract_20260811.parquet
+  stage1_predictions: outputs/oot_all_models/oot_sku_predictions.parquet
+  stage1_prediction_column: prediction__dynamic_p95_hybrid_v2
+  historical_company_panels: outputs/company_week_datasets/stage1_spike_uplift_v2_dynamic
+
+company_dataset:
+  raw_data:
+    train: data/processed/train_df_imputed.parquet
+    valid: data/processed/valid_df_imputed.parquet
+    test: data/processed/test_df_imputed.parquet
+  date_column: week_start_date
+  sku_column: sku
+  company_column: company_name
+  target: target_next_week_qty
+  adaptive_error_window_weeks: 8
+  adaptive_interval_window_weeks: 26
+  adaptive_factor_min: 0.65
+  adaptive_factor_max: 1.45
+  ewma_error_alpha: 0.25
+  dynamic_error_clip: 0.75
+  kalman_process_variance: 0.01
+  kalman_observation_variance: 0.16
+  kalman_initial_variance: 0.25
+
+models:
+  Bottom-up:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260802T190600343457Z_stage2_bottom_up_company_baseline/company_week_bottom_up/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260802T190600343457Z_stage2_bottom_up_company_baseline/data_manifest.json
+    research_role: post_hoc_context
+
+  Company LightGBM:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T052027326630Z_stage2_global_lightgbm_challenger/company_week_lightgbm/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T052027326630Z_stage2_global_lightgbm_challenger/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Company FTTransformer:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T071252319557Z_stage2_fttransformer_anchored_correction/company_week_fttransformer/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T071252319557Z_stage2_fttransformer_anchored_correction/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Company TabNet:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T071322537282Z_stage2_tabnet_anchored_correction/company_week_tabnet/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T071322537282Z_stage2_tabnet_anchored_correction/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Company Bayesian:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T071354305919Z_stage2_robust_hierarchical_bayesian_correction/company_week_bhm/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T071354305919Z_stage2_robust_hierarchical_bayesian_correction/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Adaptive spike gate:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T061818432583Z_stage2_adaptive_baseline_spike_gate_tabnet/company_week_adaptive_spike/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T061818432583Z_stage2_adaptive_baseline_spike_gate_tabnet/data_manifest.json
+    research_role: post_hoc_challenger
+
+  OOF gate LightGBM-TabNet:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T072716293598Z_stage2_oof_winner_gate_lgb_tabnet/company_week_oof_gate_lgb_tabnet/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T072716293598Z_stage2_oof_winner_gate_lgb_tabnet/data_manifest.json
+    research_role: post_hoc_challenger
+
+  OOF gate CatBoost-TabNet:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T072731379926Z_stage2_oof_winner_gate_catboost_tabnet/company_week_oof_gate_catboost_tabnet/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T072731379926Z_stage2_oof_winner_gate_catboost_tabnet/data_manifest.json
+    research_role: post_hoc_challenger
+
+  OOF gate LightGBM-FTTransformer:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T072744976028Z_stage2_oof_winner_gate_lgb_fttransformer/company_week_oof_gate_lgb_fttransformer/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T072744976028Z_stage2_oof_winner_gate_lgb_fttransformer/data_manifest.json
+    research_role: post_hoc_challenger
+
+  EWMA adaptive:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T080728021161Z_stage2_causal_dynamic_challengers/company_week_ewma_adaptive/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T080728021161Z_stage2_causal_dynamic_challengers/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Kalman adaptive:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T081551428444Z_stage2_causal_dynamic_challengers/company_week_kalman_adaptive/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T081551428444Z_stage2_causal_dynamic_challengers/data_manifest.json
+    research_role: post_hoc_challenger
+
+  Dynamic ensemble:
+    artifact: outputs/experiments/company_week_demand_forecasting/20260803T081551428444Z_stage2_causal_dynamic_challengers/company_week_dynamic_ensemble/final_model.joblib
+    data_manifest: outputs/experiments/company_week_demand_forecasting/20260803T081551428444Z_stage2_causal_dynamic_challengers/data_manifest.json
+    research_role: post_hoc_challenger

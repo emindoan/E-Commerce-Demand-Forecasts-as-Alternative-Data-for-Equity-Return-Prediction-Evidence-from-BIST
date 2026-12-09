@@ -1,0 +1,39 @@
+experiment_name: demand_forecasting
+run_name: temporal_baseline
+random_seed: 42
+
+# Add runnable adapters here. Reserved adapters are visible with --list-models.
+models:
+  - naive
+  - lightgbm
+
+data_config: configs/data.yaml
+evaluation_config: configs/evaluation.yaml
+optuna_config: configs/optuna.yaml
+output_root: outputs
+
+# All splits are made from unique weeks, not from individual SKU rows.
+cv:
+  n_splits: 4
+  validation_weeks: 13
+  step_weeks: 13
+  gap_weeks: 1
+  min_train_weeks: 52
+  max_train_weeks: null
+
+optuna: true
+mlflow: true
+mlflow_tracking_uri: sqlite:///mlflow.db
+
+save_fold_models: true
+# Keep temporal out-of-fold predictions for later stacking/ensembling.
+save_fold_predictions: true
+save_fold_plots: false
+full_fold_reports: false
+save_predictions: true
+save_plots: true
+clip_negative_predictions: true
+
+# Keep false during development. Use --evaluate-test only for final reporting.
+evaluate_test: false
+fail_fast: false

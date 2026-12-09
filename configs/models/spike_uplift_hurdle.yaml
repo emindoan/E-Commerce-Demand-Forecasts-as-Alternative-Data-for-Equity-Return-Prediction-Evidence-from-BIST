@@ -1,0 +1,745 @@
+name: spike_uplift_hurdle
+task: hurdle
+
+# Stage 1: ordinary demand occurrence.
+threshold: 0.45
+optimize_threshold: true
+threshold_metric: f1
+threshold_min: 0.05
+threshold_max: 0.95
+threshold_step: 0.01
+prediction_mode: hard_threshold
+
+# Stage 2: spike means P95 within the most specific reliable historical group.
+# P99 remains an evaluation/safety-stock segment, not the point forecast target.
+spike_quantile: 0.95
+minimum_spike_quantity: 10
+min_group_positive_rows: 100
+spike_group_levels:
+  - [company_name, buycat_name]
+  - [buycat_name]
+  - [company_name]
+
+# This threshold is diagnostic only; prediction uses the continuous spike
+# probability. It is optimized on validation so spike precision/recall/F1 can be
+# reported without turning the soft expert mixture into a second hard hurdle.
+spike_probability_threshold: 0.50
+optimize_spike_threshold: true
+spike_threshold_metric: f1
+spike_threshold_min: 0.02
+spike_threshold_max: 0.80
+spike_threshold_step: 0.01
+
+optimize_regime_weights: true
+regime_weight_step: 0.05
+normal_weights:
+  lightgbm: 1.00
+  bhm: 0.00
+spike_weights:
+  lightgbm: 0.45
+  fttransformer: 0.55
+max_prediction: 20000.0
+
+# P10/P50/P90 are derived from coherent zero/normal/spike demand scenarios.
+# The raw point prediction above is retained as the WMAPE-oriented forecast.
+probabilistic_forecast: true
+prediction_quantiles: [0.10, 0.50, 0.90]
+predictive_draws: 100
+predictive_batch_size: 8192
+normal_log_sigma: 0.65
+spike_log_sigma: 1.00
+minimum_log_sigma: 0.10
+maximum_log_sigma: 2.50
+minimum_dispersion_rows: 50
+round_predictive_samples: true
+random_seed: 42
+
+# Tree contracts are regime-specific. Normal weeks emphasize stable recent level;
+# spike weeks retain longer recurrence lags, hierarchy and promotion pressure.
+normal_tree_features: &normal_tree_features
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - total_revenue
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_8w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - sales_trend_4w_vs_12w
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - sku_age_weeks
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+  - category_growth_1w
+  - category_growth_4w
+  - brand_growth_1w
+  - week_of_year
+  - week_sin
+  - week_cos
+  - min_distance_to_payday
+  - has_29_ekim
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_school_back
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - lag1_category_avg_price
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - price_change_1w
+  - price_change_4w
+  - price_lag_1w
+  - price_lag_4w
+  - price_lag_52w
+  - rolling_price_std_8w
+  - category_price_rank
+  - brand_price_rank
+  - fe_price_history_count
+  - fe_current_price_missing
+  - avg_discount_rate
+  - max_discount_rate
+  - fe_total_weekly_discount_log
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+
+spike_tree_features: &spike_tree_features
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - total_revenue
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_28w
+  - lag_qty_36w
+  - lag_qty_42w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_8w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - sales_trend_4w_vs_12w
+  - active_weeks_last_26w
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - sku_age_weeks
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+  - category_growth_1w
+  - category_growth_4w
+  - brand_growth_1w
+  - week_of_year
+  - week_sin
+  - week_cos
+  - min_distance_to_payday
+  - has_29_ekim
+  - next_week_has_ramazan
+  - next_week_has_new_year
+  - next_week_has_29_ekim
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - fe_current_campaign_count
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - avg_discount_rate
+  - max_discount_rate
+  - total_weekly_discount
+  - fe_total_weekly_discount_log
+  - lag1_category_avg_price
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - relative_price_category
+  - price_change_1w
+  - price_change_4w
+  - price_lag_4w
+  - price_lag_8w
+  - price_lag_12w
+  - rolling_price_std_8w
+  - category_price_rank
+  - brand_price_rank
+  - fe_price_history_count
+  - fe_current_price_missing
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+
+occurrence_features: &occurrence_features
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_8w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - sku_age_weeks
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - week_of_year
+  - week_sin
+  - week_cos
+  - min_distance_to_payday
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_23_nisan
+  - next_week_has_may_holidays
+  - next_week_has_30_agustos
+  - next_week_has_29_ekim
+  - next_week_has_school_back
+  - next_week_has_anneler_gunu
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - avg_discount_rate
+  - fe_avg_discount_rate_missing
+  - fe_total_weekly_discount_log
+  - lag1_category_avg_price
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - price_change_1w
+  - category_price_rank
+  - fe_price_history_count
+  - fe_current_price_missing
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - fe_current_campaign_count
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+
+# Selected specifically on the positive-demand P95 classification target. A new
+# all-feature train-to-validation screen retained the same PR-AUC (~0.56) while
+# removing constant flags and redundant year/month/quarter fields. SKU remains
+# excluded because 32.8% of validation SKU rows are unseen in training.
+spike_features: &spike_features
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - total_revenue
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_28w
+  - lag_qty_36w
+  - lag_qty_42w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_8w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+  - category_growth_1w
+  - category_growth_4w
+  - brand_growth_1w
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - sku_age_weeks
+  - week_of_year
+  - min_distance_to_payday
+  - week_sin
+  - week_cos
+  - has_29_ekim
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_23_nisan
+  - next_week_has_may_holidays
+  - next_week_has_30_agustos
+  - next_week_has_29_ekim
+  - next_week_has_school_back
+  - next_week_has_anneler_gunu
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - fe_current_campaign_count
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - max_discount_rate
+  - avg_discount_rate
+  - fe_total_weekly_discount_log
+  - days_sepet_camp
+  - days_efsane_camp
+  - days_premium_camp
+  - lag1_category_avg_price
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - price_change_1w
+  - price_change_4w
+  - price_vs_rolling12
+  - rolling_price_std_8w
+  - category_price_rank
+  - brand_price_rank
+  - fe_price_history_count
+  - fe_current_price_missing
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+  - sales_trend_4w_vs_12w
+
+ft_features: &ft_features
+  - sku
+  - company_name
+  - brand
+  - buycat_name
+  - mainCategoryId
+  - h3_desc
+  - total_quantity
+  - total_revenue
+  - log_quantity
+  - lag_qty_1w
+  - lag_qty_2w
+  - lag_qty_4w
+  - lag_qty_8w
+  - lag_qty_12w
+  - lag_qty_24w
+  - lag_qty_28w
+  - lag_qty_36w
+  - lag_qty_42w
+  - lag_qty_52w
+  - rolling_avg_qty_4w
+  - rolling_avg_qty_8w
+  - rolling_avg_qty_12w
+  - rolling_std_qty_12w
+  - rolling_cv_qty_12w
+  - platform_week_qty
+  - brand_week_qty
+  - category_week_qty
+  - active_weeks_last_12w
+  - active_weeks_last_26w
+  - sku_age_weeks
+  - lag1_category_avg_price
+  - price_change_1w
+  - price_change_4w
+  - rolling_price_std_8w
+  - category_price_rank
+  - brand_price_rank
+  - week_of_year
+  - week_sin
+  - week_cos
+  - min_distance_to_payday
+  - has_29_ekim
+  - next_week_has_ramazan
+  - next_week_has_kurban
+  - next_week_has_new_year
+  - next_week_has_school_back
+  - next_week_has_kasim_camp
+  - next_week_has_11_11_camp
+  - next_week_has_sepet_camp
+  - next_week_has_coupon_camp
+  - next_week_has_efsane_camp
+  - next_week_has_premium_camp
+  - avg_discount_rate
+  - max_discount_rate
+  - total_weekly_discount
+  - fe_total_weekly_discount_log
+  - fe_log_weighted_price
+  - fe_price_category_log_ratio
+  - fe_price_vs_roll12_log
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_current_vs_roll12_log
+  - fe_never_sold
+  - fe_weeks_since_last_sale_capped
+  - fe_next_week_campaign_count
+  - fe_next_week_calendar_event_count
+  - fe_current_campaign_count
+  - fe_price_history_count
+  - fe_current_price_missing
+  - fe_category_growth_1w_asinh
+  - fe_category_growth_4w_asinh
+  - fe_brand_growth_1w_asinh
+
+occurrence_classifier:
+  model: tabnet
+  task: classification
+  feature_columns: *occurrence_features
+  categorical_columns:
+    - company_name
+    - brand
+    - buycat_name
+    - mainCategoryId
+    - h3_desc
+  params:
+    n_d: 32
+    n_a: 32
+    n_steps: 5
+    gamma: 1.5
+    lambda_sparse: 0.0001
+    n_independent: 2
+    n_shared: 2
+    mask_type: sparsemax
+    cat_emb_dim: 3
+    optimizer: adam
+    optimizer_params:
+      lr: 0.01
+    seed: 42
+    verbose: 10
+    device_name: auto
+  fit_params:
+    max_epochs: 30
+    patience: 7
+    batch_size: 8192
+    virtual_batch_size: 512
+    num_workers: 0
+    drop_last: false
+    eval_metric: auc
+    weights: 1
+
+# Conditional on y>0; unweighted probabilities are needed for soft mixing.
+spike_classifier:
+  model: lightgbm
+  task: classification
+  feature_columns: *spike_features
+  categorical_columns: &tree_categorical_columns
+    - company_name
+    - brand
+    - buycat_name
+    - mainCategoryId
+    - h3_desc
+  native_categorical: false
+  params:
+    objective: binary
+    metric: average_precision
+    learning_rate: 0.03
+    n_estimators: 2000
+    num_leaves: 63
+    min_child_samples: 100
+    feature_fraction: 0.85
+    bagging_fraction: 0.85
+    bagging_freq: 1
+    reg_alpha: 0.0
+    reg_lambda: 0.10
+    random_state: 43
+    n_jobs: -1
+    verbosity: -1
+    early_stopping_rounds: 100
+
+normal_regressors:
+  lightgbm:
+    model: lightgbm
+    task: regression
+    feature_columns: *normal_tree_features
+    categorical_columns: *tree_categorical_columns
+    native_categorical: false
+    validation_metric: wmape
+    params:
+      objective: tweedie
+      tweedie_variance_power: 1.50
+      metric: "None"
+      learning_rate: 0.04635
+      n_estimators: 3000
+      num_leaves: 111
+      min_child_samples: 20
+      feature_fraction: 0.7343
+      bagging_fraction: 0.80
+      bagging_freq: 1
+      reg_lambda: 0.000001
+      random_state: 44
+      n_jobs: -1
+      verbosity: -1
+      early_stopping_rounds: 100
+
+  bhm:
+    model: hierarchical_bayesian_regressor
+    task: regression
+    company_column: company_name
+    buycat_column: buycat_name
+    sku_column: sku
+    date_column: week_start_date
+    fixed_effects:
+      - fe_log_demand_4w
+      - fe_log_demand_12w
+      - fe_sales_momentum_log_4v12
+      - fe_weeks_since_last_sale_capped
+      - active_weeks_last_12w
+      - fe_next_week_campaign_count
+      - next_week_has_premium_camp
+      - next_week_has_sepet_camp
+      - next_week_has_efsane_camp
+      - fe_price_vs_roll12_log
+      - fe_price_category_log_ratio
+      - fe_current_vs_roll12_log
+      - log_quantity
+      - rolling_cv_qty_12w
+      - fe_category_growth_4w_asinh
+      - fe_brand_growth_1w_asinh
+    positive_likelihood: zero_truncated_negative_binomial
+    negative_binomial_alpha_scale: 2.0
+    max_prediction: 20000.0
+    advi_iterations: 5000
+    batch_size: 4096
+    learning_rate: 0.01
+    posterior_draws: 100
+    fixed_effect_prior_scale: 0.50
+    random_seed: 45
+    progressbar: true
+
+spike_regressors:
+  lightgbm:
+    model: lightgbm
+    task: regression
+    feature_columns: *spike_tree_features
+    categorical_columns: *tree_categorical_columns
+    native_categorical: true
+    validation_metric: wmape
+    params:
+      objective: tweedie
+      tweedie_variance_power: 1.50
+      metric: "None"
+      learning_rate: 0.04221
+      n_estimators: 2500
+      num_leaves: 111
+      min_child_samples: 20
+      feature_fraction: 0.85
+      bagging_fraction: 0.80
+      bagging_freq: 1
+      reg_lambda: 0.0014
+      verbosity: -1
+      early_stopping_rounds: 100
+      random_state: 46
+      n_jobs: -1
+
+  fttransformer:
+    model: fttransformer
+    task: regression
+    loss: zero_truncated_negative_binomial
+    negative_binomial_dispersion: 1.0
+    learn_dispersion: true
+    early_stopping_metric: wmape
+    feature_columns: *ft_features
+    categorical_columns:
+      - sku
+      - company_name
+      - brand
+      - buycat_name
+      - mainCategoryId
+      - h3_desc
+    log1p_columns:
+      - total_quantity
+      - total_revenue
+      - lag_qty_1w
+      - lag_qty_2w
+      - lag_qty_4w
+      - lag_qty_8w
+      - lag_qty_12w
+      - lag_qty_24w
+      - lag_qty_28w
+      - lag_qty_36w
+      - lag_qty_42w
+      - lag_qty_52w
+      - rolling_avg_qty_4w
+      - rolling_avg_qty_8w
+      - rolling_avg_qty_12w
+      - rolling_std_qty_12w
+      - platform_week_qty
+      - brand_week_qty
+      - category_week_qty
+    params:
+      token_dimension: 16
+      depth: 2
+      heads: 4
+      dropout: 0.20
+      feedforward_multiplier: 4
+      learning_rate: 0.0005
+      weight_decay: 0.0001
+    fit_params:
+      max_epochs: 30
+      patience: 6
+      minimum_delta: 0.00001
+      batch_size: 256
+      prediction_batch_size: 2048
+      gradient_clip: 1.0
+      num_workers: 0
+    device: cpu
+    max_prediction: 20000.0
+    random_seed: 47
+
+# Optuna tunes only parameters shared by the fast tree-only temporal-CV surrogate
+# and the final model. BHM and FT-Transformer remain fixed and enter after tuning.
+search_space:
+  occurrence_classifier.params.n_d:
+    type: categorical
+    choices: [16, 24, 32, 48]
+  occurrence_classifier.params.n_a:
+    type: categorical
+    choices: [16, 24, 32, 48]
+  occurrence_classifier.params.n_steps:
+    type: int
+    low: 3
+    high: 6
+  occurrence_classifier.params.gamma:
+    type: float
+    low: 1.0
+    high: 1.8
+  occurrence_classifier.params.lambda_sparse:
+    type: float
+    low: 0.000001
+    high: 0.005
+    log: true
+  occurrence_classifier.params.optimizer_params.lr:
+    type: float
+    low: 0.003
+    high: 0.02
+    log: true
+
+  spike_classifier.params.learning_rate:
+    type: float
+    low: 0.015
+    high: 0.07
+    log: true
+  spike_classifier.params.num_leaves:
+    type: categorical
+    choices: [31, 63, 95, 127]
+  spike_classifier.params.min_child_samples:
+    type: int
+    low: 50
+    high: 250
+    step: 25
+  spike_classifier.params.feature_fraction:
+    type: float
+    low: 0.65
+    high: 1.0
+  spike_classifier.params.bagging_fraction:
+    type: float
+    low: 0.70
+    high: 1.0
+  spike_classifier.params.reg_alpha:
+    type: float
+    low: 0.000001
+    high: 1.0
+    log: true
+  spike_classifier.params.reg_lambda:
+    type: float
+    low: 0.000001
+    high: 2.0
+    log: true
+
+  normal_regressors.lightgbm.params.tweedie_variance_power:
+    type: float
+    low: 1.2
+    high: 1.8
+    step: 0.1
+  normal_regressors.lightgbm.params.learning_rate:
+    type: float
+    low: 0.02
+    high: 0.08
+    log: true
+  normal_regressors.lightgbm.params.num_leaves:
+    type: categorical
+    choices: [31, 63, 111, 159]
+  normal_regressors.lightgbm.params.min_child_samples:
+    type: categorical
+    choices: [20, 50, 100, 160]
+  normal_regressors.lightgbm.params.feature_fraction:
+    type: float
+    low: 0.60
+    high: 1.0
+
+  spike_regressors.lightgbm.params.tweedie_variance_power:
+    type: float
+    low: 1.2
+    high: 1.9
+    step: 0.1
+  spike_regressors.lightgbm.params.learning_rate:
+    type: float
+    low: 0.015
+    high: 0.07
+    log: true
+  spike_regressors.lightgbm.params.num_leaves:
+    type: categorical
+    choices: [31, 63, 111, 159]
+  spike_regressors.lightgbm.params.min_child_samples:
+    type: categorical
+    choices: [10, 20, 50, 100]
+  spike_regressors.lightgbm.params.feature_fraction:
+    type: float
+    low: 0.60
+    high: 1.0

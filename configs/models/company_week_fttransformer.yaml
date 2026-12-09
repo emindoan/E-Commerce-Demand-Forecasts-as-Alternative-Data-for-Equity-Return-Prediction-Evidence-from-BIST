@@ -1,0 +1,116 @@
+name: company_week_fttransformer
+task: regression
+anchor_column: bottom_up_point
+company_column: company_name
+correction_offset: 1.0
+correction_strength: 0.25
+log_ratio_clip: 1.25
+calibration_prior_strength: 26
+prediction_quantiles: [0.10, 0.50, 0.90]
+max_prediction: 100000.0
+
+params:
+  correction_strength: 0.25
+
+backbone:
+  model: fttransformer
+  task: regression
+  # The network predicts a signed log-ratio correction, not raw quantity.
+  response_link: identity
+  loss: huber
+  huber_beta: 0.20
+  early_stopping_metric: mae
+  feature_columns:
+    - company_name
+    - bottom_up_point
+    - bottom_up_p10_sum
+    - bottom_up_p50_sum
+    - bottom_up_p90_sum
+    - bottom_up_positive_probability_mean
+    - bottom_up_predicted_active_skus
+    - forecast_sku_count
+    - bottom_up_top1_sku_share
+    - bottom_up_top_buycat_share
+    - bottom_up_buycat_entropy
+    - current_quantity_sum
+    - current_active_sku_count
+    - current_campaign_sku_count
+    - company_quantity_lag_1w
+    - company_quantity_lag_4w
+    - company_quantity_lag_13w
+    - company_quantity_lag_52w
+    - company_quantity_roll_4w_mean
+    - company_quantity_roll_13w_mean
+    - company_quantity_roll_13w_std
+    - company_quantity_yoy_log_ratio
+    - target_week_sin
+    - target_week_cos
+  categorical_columns: [company_name]
+  log1p_columns:
+    - bottom_up_point
+    - bottom_up_p10_sum
+    - bottom_up_p50_sum
+    - bottom_up_p90_sum
+    - bottom_up_predicted_active_skus
+    - forecast_sku_count
+    - current_quantity_sum
+    - current_active_sku_count
+    - current_campaign_sku_count
+    - company_quantity_lag_1w
+    - company_quantity_lag_4w
+    - company_quantity_lag_13w
+    - company_quantity_lag_52w
+    - company_quantity_roll_4w_mean
+    - company_quantity_roll_13w_mean
+    - company_quantity_roll_13w_std
+  params:
+    token_dimension: 16
+    depth: 2
+    heads: 4
+    dropout: 0.25
+    feedforward_multiplier: 2
+    learning_rate: 0.0007
+    weight_decay: 0.001
+  fit_params:
+    max_epochs: 30
+    patience: 6
+    minimum_delta: 0.0001
+    batch_size: 64
+    prediction_batch_size: 512
+    gradient_clip: 1.0
+    num_workers: 0
+  device: cpu
+  min_prediction: -1.25
+  max_prediction: 1.25
+  random_seed: 43
+
+search_space:
+  params.correction_strength:
+    type: float
+    low: 0.0
+    high: 0.60
+    step: 0.10
+  backbone.params.token_dimension:
+    type: categorical
+    choices: [8, 16, 24]
+  backbone.params.depth:
+    type: int
+    low: 1
+    high: 3
+  backbone.params.heads:
+    type: categorical
+    choices: [2, 4]
+  backbone.params.dropout:
+    type: float
+    low: 0.10
+    high: 0.40
+  backbone.params.learning_rate:
+    type: float
+    low: 0.0002
+    high: 0.003
+    log: true
+  backbone.params.weight_decay:
+    type: float
+    low: 0.00001
+    high: 0.02
+    log: true

@@ -1,0 +1,65 @@
+# Runtime injects the new p95_lightgbm_only artifact. Existing candidates are
+# frozen read-only references and are evaluated with identical causal settings.
+output_root: outputs/thesis_analysis/p95_lightgbm_only_comparison
+evaluate_test: false
+oof_wmape_tolerance: 0.0000000001
+
+target: target_next_week_qty
+date_column: week_start_date
+sku_column: sku
+company_column: company_name
+buycat_column: buycat_name
+
+raw_data:
+  train: data/processed/train_df_imputed.parquet
+  valid: data/processed/valid_df_imputed.parquet
+  test: data/processed/test_df_imputed.parquet
+
+stage1_candidates:
+  lightgbm_hurdle:
+    artifact_root: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle
+    data_manifest: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/data_manifest.json
+    cv_calendar: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/cv_calendar.csv
+    cv_metrics: cv_fold_metrics.csv
+    result_summary: result_summary.json
+    oof_mode: regenerate_from_fold_models
+    fold_model_pattern: cv/fold_{fold:02d}/model.joblib
+    validation: validation/validation_predictions.parquet
+    test: test/test_predictions.parquet
+
+  p95_spike_v2:
+    artifact_root: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle
+    cv_metrics: cv_fold_metrics.csv
+    result_summary: result_summary.json
+    oof_mode: existing_predictions
+    train_oof_glob: cv/fold_*/fold_*_predictions.parquet
+    validation: validation/validation_predictions.parquet
+    test: test/test_predictions.parquet
+
+adaptive:
+  adaptive_error_window_weeks: 8
+  adaptive_interval_window_weeks: 26
+  adaptive_factor_min: 0.65
+  adaptive_factor_max: 1.45
+  ewma_error_alpha: 0.25
+  dynamic_error_clip: 0.75
+  kalman_process_variance: 0.01
+  kalman_observation_variance: 0.16
+  kalman_initial_variance: 0.25
+
+stage2_cv:
+  n_splits: 3
+  validation_weeks: 8
+  step_weeks: 8
+  gap_weeks: 1
+  min_train_weeks: 26
+  max_train_weeks: null
+
+comparison:
+  reference: p95_spike_v2
+  challenger: p95_lightgbm_only
+  # Hyperparameters/model structure are selected without looking at test.
+  primary_split: validation
+  bootstrap_iterations: 5000
+  block_weeks: 4
+  random_seed: 42

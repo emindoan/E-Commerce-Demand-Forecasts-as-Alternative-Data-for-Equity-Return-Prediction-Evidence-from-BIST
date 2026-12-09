@@ -1,0 +1,51 @@
+name: hierarchical_bayesian
+task: hurdle
+
+# Crossed partial pooling: global + company + buycat + SKU.
+company_column: company_name
+buycat_column: buycat_name
+sku_column: sku
+date_column: week_start_date
+
+fixed_effects:
+  - fe_log_demand_4w
+  - fe_log_demand_12w
+  - fe_sales_momentum_log_4v12
+  - fe_weeks_since_last_sale_capped
+  - active_weeks_last_12w
+  - fe_next_week_campaign_count
+  - next_week_has_premium_camp
+  - next_week_has_sepet_camp
+  - next_week_has_efsane_camp
+  - fe_price_vs_roll12_log
+  - fe_price_category_log_ratio
+
+# Stage 1 threshold is selected on validation by maximum F1.
+threshold: 0.50
+optimize_threshold: true
+threshold_metric: f1
+threshold_min: 0.05
+threshold_max: 0.95
+threshold_step: 0.01
+
+# Expected value is usually smoother and more appropriate for WMAPE.
+# Change to hard_threshold to reproduce a strict hurdle decision.
+prediction_mode: expected_value
+positive_likelihood: lognormal
+max_prediction: 10000.0
+
+# Mini-batch mean-field variational inference.
+advi_iterations: 5000
+batch_size: 4096
+learning_rate: 0.01
+posterior_draws: 100
+predictive_draws: 100
+prediction_batch_size: 4096
+interval_lower_quantile: 0.05
+interval_upper_quantile: 0.95
+fixed_effect_prior_scale: 0.50
+random_seed: 42
+progressbar: true
+
+# Bayesian inference is configured directly; standard Optuna tuning is disabled.
+search_space: {}

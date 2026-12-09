@@ -1,0 +1,20 @@
+paths:
+  train: data/processed/selected/train_df_selected.parquet
+  valid: data/processed/selected/valid_df_selected.parquet
+  test: data/processed/selected/test_df_selected.parquet
+
+target:
+  regression: target_next_week_qty
+
+date_column: week_start_date
+
+# Keys are retained as report metadata and excluded from the model matrix.
+keys:
+  - sku
+  - week_start_date
+
+feature_exclude: []
+
+categorical:
+  - mainCategoryId
+  - h3_desc

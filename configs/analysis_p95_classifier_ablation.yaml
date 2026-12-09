@@ -1,0 +1,50 @@
+# Read-only source experiment. All ablation artifacts use a separate output root.
+source_artifact_root: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/spike_uplift_hurdle
+output_root: outputs/thesis_analysis/p95_classifier_ablation
+evaluate_test: false
+
+data:
+  train: data/processed/train_df_imputed.parquet
+  valid: data/processed/valid_df_imputed.parquet
+  test: data/processed/test_df_imputed.parquet
+
+cv_calendar: outputs/experiments/demand_forecasting/20260731T141347625576Z_probabilistic_p95_spike_uplift_stage_features_v2/cv_calendar.csv
+
+candidate_sources:
+  lightgbm_config: configs/models/hurdle.yaml
+  lightgbm_best_params: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle/best_params.json
+  xgboost_config: configs/models/hurdle_xgboost.yaml
+  xgboost_best_params: outputs/experiments/demand_forecasting/20260729T102630566644Z_temporal_baseline/hurdle_xgboost/best_params.json
+
+target: target_next_week_qty
+date_column: week_start_date
+sku_column: sku
+company_column: company_name
+maximum_prediction: 20000.0
+# Frozen LightGBM boosters are reloaded through their version-stable text format.
+# The observed maximum cross-version numerical difference is <0.0004 quantity.
+source_reconstruction_tolerance: 0.001
+
+spike_label:
+  quantile: 0.95
+  minimum_quantity: 10
+  minimum_positive_rows: 100
+  group_levels:
+    - [company_name, buycat_name]
+    - [buycat_name]
+    - [company_name]
+
+adaptive:
+  adaptive_error_window_weeks: 8
+  adaptive_interval_window_weeks: 26
+  adaptive_factor_min: 0.65
+  adaptive_factor_max: 1.45
+  ewma_error_alpha: 0.25
+  dynamic_error_clip: 0.75
+  kalman_process_variance: 0.01
+  kalman_observation_variance: 0.16
+  kalman_initial_variance: 0.25
+
+bootstrap_iterations: 5000
+bootstrap_block_weeks: 4
+random_seed: 42

@@ -1,0 +1,41 @@
+ensemble_name: lgb_xgb_tabnet_bhm_ft_ensemble
+run_name: lgb_xgb_hybrid_stack
+output_root: outputs/ensembles
+leaderboard_path: outputs/ensemble_leaderboard.csv
+
+target: target_next_week_qty
+date_column: week_start_date
+keys:
+  - sku
+  - week_start_date
+
+# The hybrid prediction artifact contains every reporting dimension.
+reference_component: hybrid
+calibration_label: validation
+evaluation_config: configs/evaluation.yaml
+
+# Convex grid: all weights are non-negative and sum to one.
+weight_step: 0.02
+threshold_metric: f1
+event_probability_threshold: 0.50
+
+# These paths point to completed, test-unseen model runs. Replace a model_dir and
+# its calibration file together when promoting a newer component run.
+components:
+  lightgbm:
+    model_dir: outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle
+    data_config: configs/data.yaml
+    calibration_predictions:
+      - outputs/experiments/demand_forecasting/20260729T085755489132Z_temporal_baseline/hurdle/validation/validation_predictions.parquet
+
+  xgboost:
+    model_dir: outputs/experiments/demand_forecasting/20260729T102630566644Z_temporal_baseline/hurdle_xgboost
+    data_config: configs/data.yaml
+    calibration_predictions:
+      - outputs/experiments/demand_forecasting/20260729T102630566644Z_temporal_baseline/hurdle_xgboost/validation/validation_predictions.parquet
+
+  hybrid:
+    model_dir: outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/hybrid_tabnet_bhm_fttransformer
+    data_config: configs/data_hybrid_fttransformer.yaml
+    calibration_predictions:
+      - outputs/experiments/demand_forecasting/20260730T063916856892Z_tabnet_bhm_fttransformer_hurdle/hybrid_tabnet_bhm_fttransformer/validation/validation_predictions.parquet

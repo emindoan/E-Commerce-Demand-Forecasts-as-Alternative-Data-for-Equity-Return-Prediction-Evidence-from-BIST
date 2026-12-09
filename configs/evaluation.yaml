@@ -1,0 +1,41 @@
+regression_metrics:
+  - wmape
+  - smape
+  - mae
+  - rmse
+  - rmsle
+  - normalized_bias
+
+classification_metrics:
+  - accuracy
+  - precision
+  - recall
+  - f1
+  - roc_auc
+  - pr_auc
+
+group_columns:
+  - sku
+  - company_name
+  - buycat_name
+  - brand
+  - mainCategoryId
+  - h3_desc
+
+# Aggregate every predictive scenario first, then calculate group quantiles.
+# Directly summing row-level P10/P50/P90 values would produce invalid intervals.
+probabilistic_group_columns:
+  - company_name
+  - buycat_name
+probabilistic_aggregation_levels:
+  - horizon
+  - week
+  - month
+
+date_column: week_start_date
+quantiles: [0.95, 0.99]
+event_probability_threshold: 0.50
+quantity_positive_threshold: 0.50
+min_group_rows: 1
+save_predictions: true
+save_plots: true
